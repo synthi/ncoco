@@ -118,9 +118,13 @@ check('Buffer.alloc usa (sr * 60).asInteger (x2)',
       select(2, code:gsub('Buffer%.alloc%(context%.server, %(sr %* 60%)%.asInteger, 1%)', '')) == 2)
 check('no queda el literal en Buffer.alloc',
       code:match('Buffer%.alloc%(context%.server, 48000') == nil)
-check('endL/endR usan BufSampleRate.kr del buffer',
-      code:match('endL = %(loopLenL%.lag%(0%.1%) %* BufSampleRate%.kr%(bufL%)%)') ~= nil and
-      code:match('endR = %(loopLenR%.lag%(0%.1%) %* BufSampleRate%.kr%(bufR%)%)') ~= nil)
+check('endL/endR usan el unico BufSampleRate.kr(bufL) compartido (bufSR)',
+      code:match('bufSR = BufSampleRate%.kr%(bufL%);') ~= nil and
+      code:match('endL = %(loopLenL%.lag%(0%.1%) %* bufSR%)') ~= nil and
+      code:match('endR = %(loopLenR%.lag%(0%.1%) %* bufSR%)') ~= nil)
+local n_bsr = select(2, code:gsub('BufSampleRate%.kr%(', ''))
+check('un solo BufSampleRate.kr en todo el motor (compartido L/R)',
+      n_bsr == 1, 'se esperaba 1, hay ' .. n_bsr)
 check('write_tape usa context.server.sampleRate',
       code:match('var len_frames = %(msg%[3%] %* context%.server%.sampleRate%)%.asInteger;') ~= nil)
 check('read_tape divide por context.server.sampleRate.asFloat',

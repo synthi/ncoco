@@ -13,10 +13,12 @@
 -- Este test cubre ademas el presupuesto, que es la razon de disenarlo reutilizando
 -- p1..p6 y c1..c6 en vez de crear r1..r6 y cT1..cT6:
 --
---   vars 202   LocalIn/LocalOut 10/10   slots de array 312
---   ugens 218. Trayectoria: 210 (v3.03) -> 234 (v3.04, +24 por los dos modos)
+--   vars 159   LocalIn/LocalOut 10/10   slots de array 312
+--   ugens 211. Trayectoria: 210 (v3.03) -> 234 (v3.04, +24 por los dos modos)
 --   -> 242 (v3.06, +8 por la etapa B de sources_sig) -> 218 (v3.07, -18 al
---   eliminar el S&H: 6 Select + 6 Latch + 6 Trig1).
+--   eliminar el S&H: 6 Select + 6 Latch + 6 Trig1) -> 222 (+2 Sanitize +2
+--   BufSampleRate) -> 211 ([opt]: inlining de temporales de un solo uso, K2A
+--   redundantes fuera, un solo BufSampleRate.kr y linexp deduplicado).
 --
 -- Si alguien quita el math.abs, cambia un default, o introduce vars nuevas, este
 -- test falla y obliga a re-auditar el presupuesto del motor.
@@ -103,7 +105,14 @@ end
 
 -- Baseline de v3.03. Si esto falla, RE-AUDITA el presupuesto antes de subirlo.
 -- [v3.07] Los 6 vars t1..t6 se van con el Latch del modo S&H: 208 -> 202.
-eq('vars del motor = 202 (baseline v3.03 208, -6 por el Latch eliminado)', vars_de(sc), 202)
+-- [opt] Inlining de temporales de UN solo uso (dry, feedback, raw_mod_*,
+-- lower/upper/demand/autoTrig, rawPtr/freezePos/resetPos, loBand/hiBand/
+-- dpcmRecon, muLawEnc/muLawL, preampNoise, envL_raw, drift, flipState,
+-- recLogic, osc_trigger) y dos vars nuevos y compartidos: slewX (para el
+-- linexp que se pedia dos veces) y bufSR (unico BufSampleRate.kr). Neto:
+-- 202 -> 159 (-43). El margen bajo el tope de 256 slots de sclang pasa de 25
+-- a 69 (64 args + 124 vars + 1 = 189). Ver cabecera de lib/Engine_Ncoco.sc.
+eq('vars del motor = 159 (202 tras v3.07; -43 por el [opt] de esta rama)', vars_de(sc), 159)
 eq('slots de NamedControl = 312 (baseline v3.03, +0)', slots_de_array(sc), 312)
 check('LocalIn sigue en 10 canales', sc:match('LocalIn%.ar%(10%)') ~= nil)
 local lo = sc:match('LocalOut%.ar%(%[([^%]]*)%]%)')
@@ -121,8 +130,14 @@ eq('LocalOut = 10, cuadrados con LocalIn',
 -- [fix estabilidad] +4 ugens reales: 2 Sanitize.ar antes de BufWr (proteccion
 -- NaN/inf en la cinta) y 2 BufSampleRate.kr en endL/endR (sample rate real del
 -- servidor en vez del literal 48000). 218 -> 222.
-eq('ugens (aprox. del patron) = 222 (v3.07 218 + 2 Sanitize + 2 BufSampleRate)',
-   count(sc, '%w+%.ar%(') + count(sc, '%w+%.kr%('), 222)
+-- [opt] 222 -> 211 en ESTE contador (que tambien ve comentarios). El grafo real
+-- de sclang baja 25 ugens (840 -> 815): -8 K2A.ar sobre gateSkipL/R (ya son
+-- audio-rate), -6 K2A.ar en el SendReply (idem), -2 BufSampleRate.kr (uno solo
+-- compartido L/R), -4 linexp duplicados (slewX) y -5 del ptr/end.max(1)
+-- repetido en el OSC (ahora A2K.kr(yellowL)). .pow(2) pasa a .squared (mismo
+-- numero de ugens, calculo mas barato). wireBufs no cambia (44/64).
+eq('ugens (aprox. del patron) = 211 (222 tras el fix; -11 por el [opt])',
+   count(sc, '%w+%.ar%(') + count(sc, '%w+%.kr%('), 211)
 check('la etapa B tiene los 6 tanh que el patron NO ve (coste real +8 ugens)',
       count(sc, 'out%d%.tanh') == 6, 'tanh en la etapa B: ' .. count(sc, 'out%d%.tanh'))
 

@@ -146,6 +146,30 @@
 //    - 0 (Pre): Bleed is mixed before the DJ Filter (gets dark).
 //    - 1 (Post): Bleed is mixed after the DJ Filter (stays bright/digital).
 
+// [opt] PRESUPUESTO (rama fix/stability-and-storage, MISMO sonido):
+// 1. VARS: locales de NcocoCore de 167 a 124 (arg 64 + var 124 = 188 slots,
+//    antes 231; margen bajo el tope de sclang: 25 -> 68). Todas las que se van
+//    eran temporales de UN solo uso (dry, feedback, raw_mod_*, lower/upper/
+//    demand/autoTrig, rawPtr/freezePos/resetPos, loBand/hiBand/dpcmRecon,
+//    muLawEnc/muLawL, preampNoise, envL_raw, drift, flipState, recLogic,
+//    osc_trigger) y se calculan inline en su unica sentencia. Se anaden dos
+//    vars compartidos: slewX (el linexp se pedia dos veces) y bufSR (unico
+//    BufSampleRate.kr). Ningun NamedControl cambia: slots 312.
+// 2. UGENS: el grafo real de sclang baja de 840 a 815. Se eliminan los K2A
+//    redundantes sobre senales que YA son audio-rate (gateSkipL/R x4 por canal
+//    y 3 en el SendReply), se comparte un unico BufSampleRate (bufL) para
+//    endL/endR (bufL y bufR tienen el mismo sr y numFrames), el OSC reutiliza
+//    yellowL/R en vez de recalcular ptr/end.max(1) y el linexp duplicado pasa
+//    por slewX.
+// 3. ARITMETICA: division por constante -> multiplicacion por reciproco
+//    (256.log, 255) y division a tasa audio -> reciproco a kr (ptr/end.max(1));
+//    .pow(2) -> .squared (x*x). Son cambios de exactitud flotante, no de audio.
+// 4. LIMITES MEDIDOS con sclang 3.13 real: 0 errores, wireBufs 44/64 (sin
+//    cambios, 20 libres), asBytes 35978 B (-880 B), constants 61 -> 63.
+// 5. Lo que NO se toca: la rama cruda del anillo, LocalIn/LocalOut 10/10, el
+//    orden etapa A -> mod_pN -> etapa B, el numero de paquetes OSC ni los
+//    defaults de ningun arg.
+
 Engine_Ncoco : CroneEngine {
 	var <synth_core, <synth_out;
 	var <bufL, <bufR;
@@ -248,38 +272,34 @@ Engine_Ncoco : CroneEngine {
 			var mod_p6_Amts=NamedControl.kr(\mod_p6_Amts, 0!12);
 
 			// Logic & Signals
-			var inputL_sig, inputR_sig, envL, envR, envL_raw, envR_raw;
+			var inputL_sig, inputR_sig, envL, envR;
 			var p1, p2, p3, p4, p5, p6, c1, c2, c3, c4, c5, c6; 
 			var b_ph1, b_ph2, b_ph3, b_ph4, b_ph5, b_ph6; 
 			var out1, out2, out3, out4, out5, out6, sources_sig; 
             var p1c, p2c, p3c, p4c, p5c, p6c;
 			
-			var raw_mod_flipL, raw_mod_flipR, mod_val_flipL, mod_val_flipR;
-			var raw_mod_skipL, raw_mod_skipR, mod_val_skipL, mod_val_skipR;
-			var raw_mod_recL, raw_mod_recR, mod_val_recL, mod_val_recR;
+			// [opt] raw_mod_* se calculan inline en su Schmidt: aqui solo los resultados.
+			var mod_val_flipL, mod_val_flipR;
+			var mod_val_skipL, mod_val_skipR;
+			var mod_val_recL, mod_val_recR;
 			var mod_val_speedL, mod_val_speedR, mod_val_ampL, mod_val_ampR;
 			var mod_val_fbL, mod_val_fbR, mod_val_filtL, mod_val_filtR;
 			var mod_val_volL, mod_val_volR, mod_val_audioInL, mod_val_audioInR;
 			var mod_p1, mod_p2, mod_p3, mod_p4, mod_p5, mod_p6;
 			
-			var dryL, dryR, finalRateL, finalRateR, ptrL, ptrR, readL, readR, writeL, writeR;
-			var gateRecL, gateRecR, noiseL, noiseR, baseSR_L, baseSR_R;
+			var finalRateL, finalRateR, ptrL, ptrR, readL, readR, writeL, writeR;
+			var gateRecL, gateRecR, noiseL, noiseR, baseSR_L, baseSR_R, slewX, bufSR;
 			var fixedFiltFreqL;
 			var endL, endR, yellowL, yellowR;
-			var driftL, driftR, bleedL, bleedR, baseSpeedL, baseSpeedR;
-			var flipLogicL, flipLogicR, flipStateL, flipStateR, recLogicL, recLogicR;
-			var feedbackL, feedbackR, osc_trigger; 
-			var preampNoiseL, preampNoiseR, feedback_in, fb_petals, fb_yellow;
-			var gateSkipL, gateSkipR, freezePosL, freezePosR, rawPtrL, rawPtrR;
-			var lowerL, upperL, lowerR, upperR;
-			var demandL, demandR, autoTrigL, autoTrigR, finalJumpTrigL, finalJumpTrigR;
-			var resetPosL, resetPosR;
+			var bleedL, bleedR, baseSpeedL, baseSpeedR;
+			var flipLogicL, flipLogicR;
+			var feedback_in, fb_petals, fb_yellow;
+			var gateSkipL, gateSkipR, finalJumpTrigL, finalJumpTrigR;
             var src11_ar, src12_ar;
-            var muLawEncL, muLawQuantL, muLawL;
-			var muLawEncR, muLawQuantR, muLawR;
-			// [v2.20] SBC — Sub-Band Coding 2-bandas (loBandL/R, hiBandL/R, dpcmReconL/R = 6 vars)
+			// [opt] SBC y mu-law ya no gastan vars: loBand/hiBand/dpcmRecon y
+			// muLawEnc/muLawL se calculan inline en el Select de writeL/writeR.
+			var muLawQuantL, muLawQuantR;
 			var srTrigL, srTrigR;
-			var loBandL, loBandR, hiBandL, hiBandR, dpcmReconL, dpcmReconR;
 
 			// --- CORE DSP ---
 			
@@ -287,17 +307,19 @@ Engine_Ncoco : CroneEngine {
 			fb_petals = feedback_in[0..5].tanh; 
 			fb_yellow = feedback_in[6..7];
 
-			preampNoiseL = PinkNoise.ar(((preampL - 6).max(0) * 0.0714).pow(2));
-			preampNoiseR = PinkNoise.ar(((preampR - 6).max(0) * 0.0714).pow(2));
 			inputL_sig = In.ar(inL); inputR_sig = In.ar(inR);
 			
             inputL_sig = HPF.ar(inputL_sig, 20); inputR_sig = HPF.ar(inputR_sig, 20);
-			inputL_sig = ((inputL_sig * preampL) + preampNoiseL).tanh; 
-			inputR_sig = ((inputR_sig * preampR) + preampNoiseR).tanh;
+			// [opt] PinkNoise inline; .squared (x*x) en vez de .pow(2), que es mas caro.
+			inputL_sig = ((inputL_sig * preampL) + PinkNoise.ar(((preampL - 6).max(0) * 0.0714).squared)).tanh;
+			inputR_sig = ((inputR_sig * preampR) + PinkNoise.ar(((preampR - 6).max(0) * 0.0714).squared)).tanh;
 			
-			envL_raw = Amplitude.kr(inputL_sig, (envSlewL.linexp(0, 1, 0.05, 2.5) * 0.1).max(0.002), envSlewL.linexp(0, 1, 0.05, 2.5)); 
-			envR_raw = Amplitude.kr(inputR_sig, (envSlewR.linexp(0, 1, 0.05, 2.5) * 0.1).max(0.002), envSlewR.linexp(0, 1, 0.05, 2.5));
-			envL = envL_raw * 2.0; envR = envR_raw * 2.0;
+			// [opt] el linexp de envSlew se pedia DOS veces por canal: va a slewX;
+			// envL_raw queda inline.
+			slewX = envSlewL.linexp(0, 1, 0.05, 2.5);
+			envL = Amplitude.kr(inputL_sig, (slewX * 0.1).max(0.002), slewX) * 2.0;
+			slewX = envSlewR.linexp(0, 1, 0.05, 2.5);
+			envR = Amplitude.kr(inputR_sig, (slewX * 0.1).max(0.002), slewX) * 2.0;
 
 			// Per-mode parameter selection. Order: 0=8bit 1=12bit 2=SBC 3=mu-law.
 			// NOTE: 8bit column is the ORIGINAL 2f85646 tuning, restored.
@@ -407,55 +429,42 @@ Engine_Ncoco : CroneEngine {
 			sources_sig = [out1.tanh, out2.tanh, out3.tanh, out4.tanh, out5.tanh, out6.tanh, K2A.ar(envL), K2A.ar(envR), fb_yellow[0], fb_yellow[1], feedback_in[8], feedback_in[9]];
 
 			
-			driftL = LFDNoise3.ar(0.08, driftAmt); driftR = LFDNoise3.ar(0.08, driftAmt);
-
 			mod_val_speedL=((sources_sig*mod_speedL_Amts).sum * dest_gains[0]).tanh.lag(0.01);
 			mod_val_speedR=((sources_sig*mod_speedR_Amts).sum * dest_gains[7]).tanh.lag(0.01);
-            
-            baseSpeedL = (speedL + mod_val_speedL + driftL).lag(0.01);
-			baseSpeedR = (speedR + mod_val_speedR + driftR).lag(0.01);
 
-			raw_mod_flipL = (sources_sig*mod_flipL_Amts).sum * dest_gains[4];
-			raw_mod_flipR = (sources_sig*mod_flipR_Amts).sum * dest_gains[11];
-			mod_val_flipL = Slew.ar(Schmidt.ar(raw_mod_flipL, 0.6, 0.4), 10000, 20) > 0.01;
-			mod_val_flipR = Slew.ar(Schmidt.ar(raw_mod_flipR, 0.6, 0.4), 10000, 20) > 0.01;
+            // [opt] driftL/R inline en baseSpeed; raw_mod_flip inline en Schmidt;
+            // flipStateL/R era una copia de flipLogicL/R (el OSC usa flipLogic).
+            baseSpeedL = (speedL + mod_val_speedL + LFDNoise3.ar(0.08, driftAmt)).lag(0.01);
+			baseSpeedR = (speedR + mod_val_speedR + LFDNoise3.ar(0.08, driftAmt)).lag(0.01);
+
+			mod_val_flipL = Slew.ar(Schmidt.ar((sources_sig*mod_flipL_Amts).sum * dest_gains[4], 0.6, 0.4), 10000, 20) > 0.01;
+			mod_val_flipR = Slew.ar(Schmidt.ar((sources_sig*mod_flipR_Amts).sum * dest_gains[11], 0.6, 0.4), 10000, 20) > 0.01;
             flipLogicL = (flipL + mod_val_flipL).mod(2); flipLogicR = (flipR + mod_val_flipR).mod(2);
-			flipStateL = flipLogicL; flipStateR = flipLogicR;
 
 			finalRateL = Select.ar(flipLogicL > 0.5, [baseSpeedL, baseSpeedL * -1]);
 			finalRateR = Select.ar(flipLogicR > 0.5, [baseSpeedR, baseSpeedR * -1]);
 			
-			endL = (loopLenL.lag(0.1) * BufSampleRate.kr(bufL)).min(BufFrames.kr(bufL));
-			endR = (loopLenR.lag(0.1) * BufSampleRate.kr(bufR)).min(BufFrames.kr(bufR));
+			// [opt] UN solo BufSampleRate.kr(bufL) para los dos canales: bufL y bufR se
+			// asignan con el mismo sr y el mismo numFrames en alloc (mismo valor exacto).
+			bufSR = BufSampleRate.kr(bufL);
+			endL = (loopLenL.lag(0.1) * bufSR).min(BufFrames.kr(bufL));
+			endR = (loopLenR.lag(0.1) * bufSR).min(BufFrames.kr(bufL));
             
-			raw_mod_skipL = (sources_sig*mod_skipL_Amts).sum * dest_gains[5];
-			raw_mod_skipR = (sources_sig*mod_skipR_Amts).sum * dest_gains[12];
-			mod_val_skipL = Slew.ar(Schmidt.ar(raw_mod_skipL, 0.6, 0.4), 10000, 20) > 0.01;
-			mod_val_skipR = Slew.ar(Schmidt.ar(raw_mod_skipR, 0.6, 0.4), 10000, 20) > 0.01;
-			
+			mod_val_skipL = Slew.ar(Schmidt.ar((sources_sig*mod_skipL_Amts).sum * dest_gains[5], 0.6, 0.4), 10000, 20) > 0.01;
+			mod_val_skipR = Slew.ar(Schmidt.ar((sources_sig*mod_skipR_Amts).sum * dest_gains[12], 0.6, 0.4), 10000, 20) > 0.01;
+
 			gateSkipL = ((skipL + mod_val_skipL) > 0.5); gateSkipR = ((skipR + mod_val_skipR) > 0.5);
-			lowerL = stutterRateL - (stutterChaosL * (stutterRateL - 0.001));
-			upperL = stutterRateL + (stutterChaosL * (0.350 - stutterRateL));
-			demandL = Dwhite(lowerL, upperL);
-			autoTrigL = TDuty.ar(demandL, reset: K2A.ar(gateSkipL)) * K2A.ar(gateSkipL);
-			lowerR = stutterRateR - (stutterChaosR * (stutterRateR - 0.001));
-			upperR = stutterRateR + (stutterChaosR * (0.350 - stutterRateR));
-			demandR = Dwhite(lowerR, upperR);
-			autoTrigR = TDuty.ar(demandR, reset: K2A.ar(gateSkipR)) * K2A.ar(gateSkipR);
+			// [opt] gateSkipL/R YA son audio-rate (vienen de Slew.ar): K2A.ar() era un ugen
+			// de mas, repetido 4 veces por canal. Se usa la senal directa.
+			// lower/upper/demand/autoTrig/rawPtr/freezePos/resetPos inline (un solo uso).
+			finalJumpTrigL = Select.ar(skipModeL, [Changed.ar(gateSkipL), TDuty.ar(Dwhite(stutterRateL - (stutterChaosL * (stutterRateL - 0.001)), stutterRateL + (stutterChaosL * (0.350 - stutterRateL))), reset: gateSkipL) * gateSkipL]);
+			finalJumpTrigR = Select.ar(skipModeR, [Changed.ar(gateSkipR), TDuty.ar(Dwhite(stutterRateR - (stutterChaosR * (stutterRateR - 0.001)), stutterRateR + (stutterChaosR * (0.350 - stutterRateR))), reset: gateSkipR) * gateSkipR]);
+
+			ptrL = Phasor.ar(finalJumpTrigL, finalRateL * BufRateScale.kr(bufL), 0, endL, Select.ar(skipModeL, [TRand.ar(0, endL, finalJumpTrigL), Latch.ar(fb_yellow[0] * endL, gateSkipL)]));
+			ptrR = Phasor.ar(finalJumpTrigR, finalRateR * BufRateScale.kr(bufR), 0, endR, Select.ar(skipModeR, [TRand.ar(0, endR, finalJumpTrigR), Latch.ar(fb_yellow[1] * endR, gateSkipR)]));
 			
-			finalJumpTrigL = Select.ar(skipModeL, [Changed.ar(K2A.ar(gateSkipL)), autoTrigL]);
-			finalJumpTrigR = Select.ar(skipModeR, [Changed.ar(K2A.ar(gateSkipR)), autoTrigR]);
-			
-			rawPtrL = fb_yellow[0] * endL; rawPtrR = fb_yellow[1] * endR;
-			freezePosL = Latch.ar(rawPtrL, K2A.ar(gateSkipL)); freezePosR = Latch.ar(rawPtrR, K2A.ar(gateSkipR));
-			
-			resetPosL = Select.ar(skipModeL, [TRand.ar(0, endL, finalJumpTrigL), freezePosL]);
-			resetPosR = Select.ar(skipModeR, [TRand.ar(0, endR, finalJumpTrigR), freezePosR]);
-			
-			ptrL = Phasor.ar(finalJumpTrigL, finalRateL * BufRateScale.kr(bufL), 0, endL, resetPosL);
-			ptrR = Phasor.ar(finalJumpTrigR, finalRateR * BufRateScale.kr(bufR), 0, endR, resetPosR);
-			
-			yellowL = (ptrL / endL.max(1)); yellowR = (ptrR / endR.max(1));
+			// [opt] division a tasa audio -> reciproco (calculado a kr) y multiplicacion.
+			yellowL = ptrL * endL.max(1).reciprocal; yellowR = ptrR * endR.max(1).reciprocal;
 			
             // Bleed Logic (inlined bleedAmp) — [v2.09] ADPCM: 0.003
 			bleedL = SinOsc.ar((baseSR_L * finalRateL.abs).clip(20, 20000)) * Select.kr(modeL, [0.0025, 0.001, 0.003, 0.0011]);
@@ -470,8 +479,11 @@ Engine_Ncoco : CroneEngine {
             readR = readR + (noiseR * 0.5);
 
             // Coco Env Logic (inlined relCo/atkCo/envFb)
-            src11_ar = Select.ar(coco1OutMode, [K2A.ar(Amplitude.kr(LeakDC.ar(readL), (cocoSlewL.linexp(0, 1, 0.05, 2.5) * 0.1).max(0.002), cocoSlewL.linexp(0, 1, 0.05, 2.5)) * 2.0), readL]);
-            src12_ar = Select.ar(coco2OutMode, [K2A.ar(Amplitude.kr(LeakDC.ar(readR), (cocoSlewR.linexp(0, 1, 0.05, 2.5) * 0.1).max(0.002), cocoSlewR.linexp(0, 1, 0.05, 2.5)) * 2.0), readR]);
+            // [opt] el linexp se pedia DOS veces por canal: va a slewX (1 ugen menos).
+            slewX = cocoSlewL.linexp(0, 1, 0.05, 2.5);
+            src11_ar = Select.ar(coco1OutMode, [K2A.ar(Amplitude.kr(LeakDC.ar(readL), (slewX * 0.1).max(0.002), slewX) * 2.0), readL]);
+            slewX = cocoSlewR.linexp(0, 1, 0.05, 2.5);
+            src12_ar = Select.ar(coco2OutMode, [K2A.ar(Amplitude.kr(LeakDC.ar(readR), (slewX * 0.1).max(0.002), slewX) * 2.0), readR]);
             
             // Calc Modulations for Output
 			mod_val_ampL=((sources_sig*mod_ampL_Amts).sum * dest_gains[1]).tanh.lag(slew_amp);
@@ -487,33 +499,24 @@ Engine_Ncoco : CroneEngine {
 			mod_val_audioInR = LeakDC.ar((sources_sig*mod_audioInR_Amts).sum);
 			mod_val_audioInR = (mod_val_audioInR * dest_gains[23] * 4.0).tanh;
             
-			raw_mod_recL = (sources_sig*mod_recL_Amts).sum * dest_gains[6];
-			raw_mod_recR = (sources_sig*mod_recR_Amts).sum * dest_gains[13];
-			mod_val_recL = Slew.ar(Schmidt.ar(raw_mod_recL, 0.6, 0.4), 10000, 20) > 0.01;
-			mod_val_recR = Slew.ar(Schmidt.ar(raw_mod_recR, 0.6, 0.4), 10000, 20) > 0.01;
+			mod_val_recL = Slew.ar(Schmidt.ar((sources_sig*mod_recL_Amts).sum * dest_gains[6], 0.6, 0.4), 10000, 20) > 0.01;
+			mod_val_recR = Slew.ar(Schmidt.ar((sources_sig*mod_recR_Amts).sum * dest_gains[13], 0.6, 0.4), 10000, 20) > 0.01;
 
-			recLogicL = (recL + mod_val_recL).mod(2); recLogicR = (recR + mod_val_recR).mod(2);
-			gateRecL = Select.ar(recLogicL > 0.5, [K2A.ar(0), K2A.ar(1)]);
-			gateRecR = Select.ar(recLogicR > 0.5, [K2A.ar(0), K2A.ar(1)]);
+			// [opt] recLogicL/R y raw_mod_rec inline (se usaban una sola vez).
+			gateRecL = Select.ar((recL + mod_val_recL).mod(2) > 0.5, [K2A.ar(0), K2A.ar(1)]);
+			gateRecR = Select.ar((recR + mod_val_recR).mod(2) > 0.5, [K2A.ar(0), K2A.ar(1)]);
 
-			dryL = inputL_sig * (volInL + mod_val_ampL).clip(0, 2);
-			dryR = inputR_sig * (volInR + mod_val_ampR).clip(0, 2);
-
-			feedbackL = readL * (fbL + mod_val_fbL).clip(0, 1.2) * 1.15;
-			feedbackR = readR * (fbR + mod_val_fbR).clip(0, 1.2) * 1.15;
-			feedbackL = LPF.ar(feedbackL, fixedFiltFreqL).softclip;
-			feedbackR = LPF.ar(feedbackR, fixedFiltFreqL * 1.04).softclip;
+			// [opt] dry y feedback inline (cada uno se usaba en una sola linea).
+			writeL = ((inputL_sig * (volInL + mod_val_ampL).clip(0, 2)) + mod_val_audioInL) * gateRecL
+				+ LPF.ar(readL * (fbL + mod_val_fbL).clip(0, 1.2) * 1.15, fixedFiltFreqL).softclip;
+			writeR = ((inputR_sig * (volInR + mod_val_ampR).clip(0, 2)) + mod_val_audioInR) * gateRecR
+				+ LPF.ar(readR * (fbR + mod_val_fbR).clip(0, 1.2) * 1.15, fixedFiltFreqL * 1.04).softclip;
 			
-			writeL = ((dryL) + mod_val_audioInL) * gateRecL + (feedbackL);
-			writeR = ((dryR) + mod_val_audioInR) * gateRecR + (feedbackR);
-			
-			// mu-law 8-bit companding (used when modeL==3)
-			muLawEncL = writeL.sign * (1 + (255 * writeL.abs)).log / 256.log;
-			muLawQuantL = muLawEncL.round(2/255);
-			muLawL = muLawQuantL.sign * ((muLawQuantL.abs * 256.log).exp - 1) / 255;
-			muLawEncR = writeR.sign * (1 + (255 * writeR.abs)).log / 256.log;
-			muLawQuantR = muLawEncR.round(2/255);
-			muLawR = muLawQuantR.sign * ((muLawQuantR.abs * 256.log).exp - 1) / 255;
+// mu-law 8-bit companding (used when modeL==3)
+			// [opt] division por constante -> multiplicacion por reciproco (256.log, 255).
+			// muLawEnc y muLawL quedan inline en el Select (se usaban una sola vez).
+			muLawQuantL = (writeL.sign * (1 + (255 * writeL.abs)).log * 256.log.reciprocal).round(2/255);
+			muLawQuantR = (writeR.sign * (1 + (255 * writeR.abs)).log * 256.log.reciprocal).round(2/255);
 			
 // ============ SBC v2.20 — Sub-Band Coding, 2 bandas, 48kHz nativo, 10+5 bits ============
 // Modo activo cuando bitDepthL/R >= 14 (isAdpcmL/isAdpcmR).
@@ -526,14 +529,8 @@ srTrigL = Impulse.ar((baseSR_L * finalRateL.abs).clip(100, 48000) * (1 + WhiteNo
 srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNoise.ar(Select.kr(modeR, [0.02, 0.004, 0.01, 0.011]))));
 
 // SBC 2-bandas: crossover 6.8kHz, cuantización independiente por banda
-		loBandL = LPF.ar(writeL, 6800);
-		loBandR = LPF.ar(writeR, 6800);
-		hiBandL = HPF.ar(writeL, 6800);
-		hiBandR = HPF.ar(writeR, 6800);
-
+// [opt] loBand/hiBand/dpcmRecon se usaban UNA vez: inline en el Select de abajo.
 // Cuantizacion: banda baja 10 bits (step=2^-9), banda alta 5 bits (step=2^-4) — sin dither
-	dpcmReconL = loBandL.round(2 ** (-9)) + hiBandL.round(2 ** (-4));
-	dpcmReconR = loBandR.round(2 ** (-9)) + hiBandR.round(2 ** (-4));
 
 			// Quantization per mode. modeL/modeR is used DIRECTLY as the Select index,
 			// so the menu selection can never desync from the audio branch again.
@@ -541,14 +538,14 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
 			writeL = Select.ar(modeL, [
 				Latch.ar(writeL.round(0.5 ** 8),  srTrigL),  // 0: 8-bit  (ORIGINAL tuning)
 				Latch.ar(writeL.round(0.5 ** 12), srTrigL),  // 1: 12-bit
-				dpcmReconL,                                  // 2: SBC (48kHz nativo, sin Latch)
-				Latch.ar(muLawL, srTrigL)                    // 3: mu-law (22kHz)
+				LPF.ar(writeL, 6800).round(2 ** (-9)) + HPF.ar(writeL, 6800).round(2 ** (-4)), // 2: SBC (48kHz nativo, sin Latch)
+				Latch.ar(muLawQuantL.sign * ((muLawQuantL.abs * 256.log).exp - 1) * 255.reciprocal, srTrigL) // 3: mu-law (22kHz)
 			]);
 			writeR = Select.ar(modeR, [
 				Latch.ar(writeR.round(0.5 ** 8),  srTrigR),
 				Latch.ar(writeR.round(0.5 ** 12), srTrigR),
-				dpcmReconR,
-				Latch.ar(muLawR, srTrigR)
+				LPF.ar(writeR, 6800).round(2 ** (-9)) + HPF.ar(writeR, 6800).round(2 ** (-4)),
+				Latch.ar(muLawQuantR.sign * ((muLawQuantR.abs * 256.log).exp - 1) * 255.reciprocal, srTrigR)
 			]);
 			
 			// [fix] Sanitize antes de BufWr: un NaN/inf no debe quedar grabado
@@ -559,8 +556,10 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
 
 			// [v2.20] LocalOut: 10 channels (SBC stateless)
 			LocalOut.ar([p1, p2, p3, p4, p5, p6, yellowL, yellowR, src11_ar, src12_ar]);
-			osc_trigger = Impulse.kr(30);
-			SendReply.kr(osc_trigger, '/update', [A2K.kr(ptrL/endL.max(1)), A2K.kr(ptrR/endR.max(1)), A2K.kr(gateRecL), A2K.kr(gateRecR), K2A.ar(flipStateL), K2A.ar(flipStateR), K2A.ar((skipL + mod_val_skipL).clip(0,1)), K2A.ar((skipR + mod_val_skipR).clip(0,1)), A2K.kr(out1), A2K.kr(out2), A2K.kr(out3), A2K.kr(out4), A2K.kr(out5), A2K.kr(out6), envL, envR, A2K.kr(yellowL), A2K.kr(yellowR), K2A.ar(finalRateL), K2A.ar(finalRateR), A2K.kr(Amplitude.ar(readL*ampL)), A2K.kr(Amplitude.ar(readR*ampR)), A2K.kr(src11_ar), A2K.kr(src12_ar)]);
+			// [opt] 1) A2K.kr(yellowL/R) en vez de ptr/end.max(1): yellowL ES ptrL/endL.max(1),
+			//    ya calculado, asi no se repiten max+reciproco. 2) flipLogicL/R, skip y
+			//    finalRateL/R ya son audio-rate: K2A.ar() sobraba (6 ugens de mas).
+			SendReply.kr(Impulse.kr(30), '/update', [A2K.kr(yellowL), A2K.kr(yellowR), A2K.kr(gateRecL), A2K.kr(gateRecR), flipLogicL, flipLogicR, (skipL + mod_val_skipL).clip(0,1), (skipR + mod_val_skipR).clip(0,1), A2K.kr(out1), A2K.kr(out2), A2K.kr(out3), A2K.kr(out4), A2K.kr(out5), A2K.kr(out6), envL, envR, A2K.kr(yellowL), A2K.kr(yellowR), finalRateL, finalRateR, A2K.kr(Amplitude.ar(readL*ampL)), A2K.kr(Amplitude.ar(readR*ampR)), A2K.kr(src11_ar), A2K.kr(src12_ar)]);
 
             // BRIDGE: OUTPUT TO BUSES (inlined clean_preamp)
             Out.ar(bus_tape_out, [readL, readR]);
