@@ -1,4 +1,16 @@
 -- ncoco.lua v3.10
+-- CHANGELOG v3.10-OPT (RENDIMIENTO LUA, rama fix/stability-and-storage; sin cambios
+-- de audio ni de pixeles): tecnicas sacadas de twins/grains y de la guia
+-- docs/NORNS_SC_LUA_OPTIMIZATION_GUIDE.md.
+-- 7. quantussy.lua: draw_shape sale del bucle de petalos (0 closures por frame,
+--    antes 6 x fps) e ids de parametro precomputados en PETAL_PARAM_IDS.
+-- 8. ui.lua: fmt_cached() cachea por valor las 3 cadenas de draw_main (sin
+--    string.format por frame si el valor no cambia) y petal_polarity se lee UNA
+--    vez por frame (8o argumento bipolar de draw_scope).
+-- 9. grid_nav.lua: un solo util.time() por redraw, claves rec/flip precomputadas
+--    y cache de columnas activas de G.patch por destino (288 -> ~n lecturas por
+--    frame), invalidada en cada escritura de G.patch + reset_cache cada ~5 s.
+-- 10. ncoco.lua: screen_metro a 1/60 (antes 1/30); grid_metro sigue en 1/15.
 -- CHANGELOG v3.10 (SOLO ETIQUETA: rama fix/stability-and-storage; sin cambios de audio):
 -- 1. Storage.load rellena la matriz 12x24 ENTERA (0.0 en filas/columnas ausentes) y
 --    manda 24 /patch_sc: ninguna modulacion del PSET anterior queda activa en SC.
@@ -340,6 +352,9 @@ function G.snap_apply(data)
      for d=1, 24 do
         SC.update_matrix(d, G)
      end
+     -- [v3.10 OPT] la matriz 12x24 acaba de cambiar entera: hay que rehacer la
+     -- cache de columnas activas del grid (GridNav.patch_cols).
+     GridNav.invalidate_patch_cache()
   end
   if data.petals then
      for i=1, 6 do
@@ -584,6 +599,8 @@ function init()
   
   GridNav.init_map(G)
   Params.init(SC, G, _16n)
+  -- [v3.10 OPT] Storage.load reescribe G.patch entera: avisar a la cache del grid.
+  Storage.on_patch_change = GridNav.invalidate_patch_cache
   
   params.action_write = function(filename, name, number) Storage.save(G, number) end
   params.action_read = function(filename, silent, number) Storage.load(G, SC, number) end
@@ -815,7 +832,10 @@ function init()
        hb_pending_dev = nil
     end
 
-    screen_metro = metro.init(); screen_metro.time = 1/30
+    -- [v3.10 OPT] 60 fps: con quantussy/ui ya sin asignaciones por frame, la
+    -- pantalla se refresca a la tasa nativa de norns-skuld y a 60 Hz en
+    -- hardware. grid_metro se queda en 1/15 (limite real del bus USB).
+    screen_metro = metro.init(); screen_metro.time = 1/60
     screen_metro.event = function() redraw() end
     screen_metro:start()
     
@@ -935,7 +955,7 @@ function enc(n,d)
     if n==3 then
       local s, dt = G.focus.source, G.focus.last_dest
       local val = util.clamp(G.patch[s][dt] + d/100, -1, 1)
-      G.patch[s][dt] = val; SC.update_matrix(dt, G)
+      G.patch[s][dt] = val; SC.update_matrix(dt, G); GridNav.invalidate_patch_cache()
     end
     return
   end
@@ -1011,6 +1031,7 @@ function key(n,z)
         local s, dt = G.focus.source, G.focus.last_dest
         G.patch[s][dt] = G.patch[s][dt] * -1
         SC.update_matrix(dt, G)
+        GridNav.invalidate_patch_cache()
         return
      end
   end

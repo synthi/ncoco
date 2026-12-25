@@ -17,6 +17,13 @@
 
 local Storage = {}
 
+-- [v3.10 OPT] Hook opcional que Storage.load dispara TRAS reescribir G.patch.
+-- ncoco lo engancha a GridNav.invalidate_patch_cache para que la cache de
+-- columnas activas del grid (GridNav.patch_cols) no quede con la pertenencia
+-- vieja tras cargar un PSET. Sigue siendo nil en los tests y en cualquier
+-- llamada sin grid: ahi simplemente no se llama nada.
+Storage.on_patch_change = nil
+
 function Storage.get_filename(pset_number)
   local name = string.format("%02d", pset_number)
   return _path.data .. "ncoco/" .. name .. "_data.lua"
@@ -152,6 +159,7 @@ function Storage.load(G, SC, pset_number)
           end
         end
         for dst=1, 24 do SC.update_matrix(dst, G) end
+        if Storage.on_patch_change then Storage.on_patch_change() end
       end
 
       -- [fix] Restaurar base_speed y velocidad por COCO. params:read ya

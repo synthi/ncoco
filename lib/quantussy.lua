@@ -49,6 +49,63 @@ for i = 1, NEBULA_POINTS do
   table.insert(NEBULA_OFFSETS, {x = offset_x, y = offset_y})
 end
 
+-- [v3.10 OPT] Tabla precomputada de ids de parametro por petalo: evita las
+-- concatenaciones "p"..i.."chaos" / "p"..i.."shape" / ... en cada frame.
+-- Se construye una sola vez al cargar el modulo (6 tablas, 30 strings).
+local PETAL_PARAM_IDS = {}
+for i = 1, 6 do
+  PETAL_PARAM_IDS[i] = {
+    chaos = "p" .. i .. "chaos",
+    shape = "p" .. i .. "shape",
+    range = "p" .. i .. "range",
+    f_lfo = "p" .. i .. "f_lfo",
+    f_aud = "p" .. i .. "f_aud",
+  }
+end
+
+-- [v3.10 OPT] draw_shape vive AQUI, fuera del bucle de petalos: antes se
+-- definia dentro de `for i=1, 6`, es decir se creaba una closure por petalo y
+-- por frame (6 x 30 fps = 180 closures/s de basura para el GC). Solo capturaba
+-- `shape` y `chaos` del petalo actual; ahora entran como argumentos. El orden de
+-- las llamadas a screen.* y a math.random es EXACTAMENTE el mismo, asi que los
+-- pixeles no cambian.
+local function draw_shape(x, y, sz, angle, level, audio_mode, shape, chaos)
+  screen.level(level)
+  screen.save() 
+  screen.translate(x, y) 
+  screen.rotate(angle)   
+
+  local w_ratio = 1
+  if shape == 2 then -- S&H shape modifier (Castle)
+     w_ratio = 1 + (math.sin(util.time()*10) * chaos * 0.5)
+  end
+
+  if audio_mode then
+    -- === NEBULA MODE (Points) ===
+    for j = 1, NEBULA_POINTS do
+       local off = NEBULA_OFFSETS[j]
+       -- Scale offset by current size/envelope
+       local px = off.x * (sz / r) * w_ratio
+       local py = off.y * (sz / r) / w_ratio
+     
+       -- Add jitter (Electron cloud effect)
+       px = px + (math.random()-0.5) * 2
+       py = py + (math.random()-0.5) * 2
+     
+       screen.pixel(px, py)
+    end
+    screen.fill() -- Render points
+  else
+    -- === LFO MODE (Solid Rect) ===
+    local w = sz * w_ratio
+    local h = sz / w_ratio
+    screen.rect(-w/2, -h/2, w, h)
+    screen.fill() -- Render solid
+  end
+
+  screen.restore() 
+end
+
 function Q.draw(G) 
   for i=1, 6 do
     local p = Q.coords[i]
@@ -59,12 +116,13 @@ function Q.draw(G)
       -- se normaliza una sola vez aqui en vez de repetir math.abs en cada consumidor.
       -- grid_nav.lua ya hace math.abs por su cuenta en sus dos usos de sources_val.
       local val = math.abs(G.sources_val[i] or 0)
-      local chaos = params:get("p"..i.."chaos") or 0
-      local shape_idx = params:get("p"..i.."shape") or 1
-      local range_idx = params:get("p"..i.."range") or 1
+      local ids = PETAL_PARAM_IDS[i]
+      local chaos = params:get(ids.chaos) or 0
+      local shape_idx = params:get(ids.shape) or 1
+      local range_idx = params:get(ids.range) or 1
     
       -- Frequency for spin calculation
-      local freq_param = (range_idx==1) and "p"..i.."f_lfo" or "p"..i.."f_aud"
+      local freq_param = (range_idx==1) and ids.f_lfo or ids.f_aud
       local freq = params:get(freq_param) or 100
     
       local is_audio = (range_idx == 2)
@@ -90,44 +148,6 @@ function Q.draw(G)
       local size = util.linlin(0, 1, 1, 9, val)
       local bright = math.floor(util.linlin(0, 1, 4, 15, val))
 
-      -- DRAWING FUNCTION (Switches logic based on mode)
-      local function draw_shape(x, y, sz, angle, level, audio_mode)
-        screen.level(level)
-        screen.save() 
-        screen.translate(x, y) 
-        screen.rotate(angle)   
-      
-        local w_ratio = 1
-        if shape == 2 then -- S&H shape modifier (Castle)
-           w_ratio = 1 + (math.sin(util.time()*10) * chaos * 0.5)
-        end
-      
-        if audio_mode then
-          -- === NEBULA MODE (Points) ===
-          for j = 1, NEBULA_POINTS do
-             local off = NEBULA_OFFSETS[j]
-             -- Scale offset by current size/envelope
-             local px = off.x * (sz / r) * w_ratio
-             local py = off.y * (sz / r) / w_ratio
-           
-             -- Add jitter (Electron cloud effect)
-             px = px + (math.random()-0.5) * 2
-             py = py + (math.random()-0.5) * 2
-           
-             screen.pixel(px, py)
-          end
-          screen.fill() -- Render points
-        else
-          -- === LFO MODE (Solid Rect) ===
-          local w = sz * w_ratio
-          local h = sz / w_ratio
-          screen.rect(-w/2, -h/2, w, h)
-          screen.fill() -- Render solid
-        end
-      
-        screen.restore() 
-      end
-
       -- Draw Trails
       for j=1, 4 do
         local h_val = Q.history[i][j]
@@ -138,11 +158,11 @@ function Q.draw(G)
       
         draw_shape(p.x + vib_x + (math.random()-0.5)*chaos*5, 
                    p.y + vib_y + (math.random()-0.5)*chaos*5, 
-                   h_size, trail_angle, h_bright, is_audio)
+                   h_size, trail_angle, h_bright, is_audio, shape, chaos)
       end
 
     -- Draw Main Element
-    draw_shape(p.x + vib_x, p.y + vib_y, size, total_theta, bright, is_audio)
+    draw_shape(p.x + vib_x, p.y + vib_y, size, total_theta, bright, is_audio, shape, chaos)
     end
   end
 end

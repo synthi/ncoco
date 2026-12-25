@@ -70,6 +70,41 @@ GridNav.snap_timers = {}
 GridNav.refresh_counter = 0
 GridNav.last_redraw = 0
 
+-- [v3.10 OPT] Claves de parametro precomputadas. Antes se hacia "rec"..side y
+-- "flip"..side en cada frame del grid (2 concatenaciones por frame) y en cada
+-- tecla; ahora son literales indexados por obj.id.
+local REC_KEYS  = { "rec1",  "rec2"  }
+local FLIP_KEYS = { "flip1", "flip2" }
+
+-- [v3.10 OPT] Cache de COLUMNAS ACTIVAS de G.patch por destino.
+-- El bucle de energia de los jacks (tipo 'jack'/'p_jack') recorria las 12
+-- fuentes para cada una de las 24 celdas = 288 lecturas de matriz por frame
+-- (4320/s a 15 fps). La cache guarda, por destino, SOLO las filas src con
+-- aporte no nulo en G.patch[src][dst]; los IMPORTES se siguen leyendo de
+-- G.patch en cada frame, asi que cambiar un valor (0.5 -> 1.0) se ve al
+-- instante sin invalidar. Solo un cambio CERO <-> NO CERO obliga a invalidar:
+--   * GridNav.invalidate_patch_cache() se llama en cada escritura de G.patch
+--     (grid_nav.lua, ncoco.lua, Storage.load / snap_apply),
+--   * y reset_cache() la invalida tambien cada ~5 s como red de seguridad.
+GridNav.patch_cols = {}
+function GridNav.invalidate_patch_cache()
+  GridNav.patch_cols = {}
+end
+
+-- Devuelve (y cachea) la lista de fuentes con aporte NO NULO en G.patch[src][dst].
+local function patch_cols_for(G, dst)
+  local cols = GridNav.patch_cols[dst]
+  if cols then return cols end
+  cols = {}
+  for src = 1, 12 do
+     if G.patch[src] and (G.patch[src][dst] or 0) ~= 0 then
+        cols[#cols + 1] = src
+     end
+  end
+  GridNav.patch_cols[dst] = cols
+  return cols
+end
+
 function GridNav.init_map(G)
   G.grid_map = {}
   for x=1,16 do 
@@ -114,6 +149,10 @@ function GridNav.reset_cache()
         GridNav.cache[x][y] = -1 
      end 
   end
+  -- [v3.10 OPT] red de seguridad: la cache de columnas activas de G.patch se
+  -- rehace al menos una vez cada ~5 s (75 frames a 15 fps), aunque alguna
+  -- escritura de G.patch se hubiera saltado invalidate_patch_cache().
+  GridNav.patch_cols = {}
 end
 
 -- [v3.03] UMBRALES del latido (segundos).
@@ -342,6 +381,7 @@ function GridNav.key(G, g, x, y, z, simulated)
             local next_val = 0
             if current == 0 then next_val = 0.5 elseif math.abs(current) < 0.9 then next_val = 1.0 else next_val = 0 end
             G.patch[obj.id][G.focus.dest] = next_val; SC.update_matrix(G.focus.dest, G)
+            GridNav.invalidate_patch_cache()
         else
             G.focus.source=obj.id; G.focus.last_dest=nil 
         end
@@ -359,6 +399,7 @@ function GridNav.key(G, g, x, y, z, simulated)
            local next_val = 0
            if current == 0 then next_val = 0.5 elseif math.abs(current) < 0.9 then next_val = 1.0 else next_val = 0 end
            G.patch[G.focus.source][obj.id] = next_val; SC.update_matrix(obj.id,G)
+           GridNav.invalidate_patch_cache()
         else
            G.focus.dest=obj.id; G.focus.last_dest=obj.id; G.focus.dest_timer=util.time()
            -- [v3.01] Capturar la fuente AHORA, no leerla dentro de 0.8s.
@@ -373,6 +414,7 @@ function GridNav.key(G, g, x, y, z, simulated)
                if focus_src and G.patch[focus_src] and G.focus.dest == obj.id then
                   G.patch[focus_src][obj.id] = 0.0
                   SC.update_matrix(obj.id, G)
+                  GridNav.invalidate_patch_cache()
                end 
            end)
         end
@@ -381,7 +423,7 @@ function GridNav.key(G, g, x, y, z, simulated)
       if G.focus.inspect_dest == obj.id then G.focus.inspect_dest = nil; G.focus.source = nil
       elseif G.focus.source then
         if util.time()-G.focus.dest_timer<0.8 then 
-            if G.patch[G.focus.source][obj.id]==0 then G.patch[G.focus.source][obj.id]=0.5; SC.update_matrix(obj.id,G) end 
+            if G.patch[G.focus.source][obj.id]==0 then G.patch[G.focus.source][obj.id]=0.5; SC.update_matrix(obj.id,G); GridNav.invalidate_patch_cache() end 
         end
         G.focus.dest=nil
       end
@@ -391,8 +433,8 @@ function GridNav.key(G, g, x, y, z, simulated)
   
   if z==1 and not G.focus.source then
     local side = (obj.id==1) and "L" or "R"
-    if obj.t=='rec' then params:set("rec"..side, 1 - params:get("rec"..side))
-    elseif obj.t=='flip' then params:set("flip"..side, 1 - params:get("flip"..side))
+    if obj.t=='rec' then params:set(REC_KEYS[obj.id], 1 - params:get(REC_KEYS[obj.id]))
+    elseif obj.t=='flip' then params:set(FLIP_KEYS[obj.id], 1 - params:get(FLIP_KEYS[obj.id]))
     elseif obj.t=='skip' then params:set("skip"..side, 1)
     
     elseif obj.t=='fader' then 
@@ -432,6 +474,11 @@ end
 -- SMART-REFRESH IMPLEMENTATION (~15Hz)
 function GridNav.redraw(G, g)
   if not g then return end
+
+  -- [v3.10 OPT] una sola lectura del reloj por frame. Antes util.time() se
+  -- llamaba DENTRO del bucle de celdas (snap: 1, seq: 2, rec: 1), decenas de
+  -- llamadas por redraw a 15 fps. `now` es el mismo valor para todas.
+  local now = util.time()
   
   -- Periodic cache reset (~5s / 75 frames) to prevent LED desync
   GridNav.refresh_counter = (GridNav.refresh_counter or 0) + 1
@@ -452,7 +499,7 @@ function GridNav.redraw(G, g)
          -- permanentemente -- reset_cache NO lo limpia, porque no es el cache.
          -- Comparando contra el tiempo, expira solo: ningun estado puede colgar.
          local flash = GridNav.snap_timers[obj.id]
-         if flash and flash > 0 and (util.time() - flash) < 1.6 then b = 15
+         if flash and flash > 0 and (now - flash) < 1.6 then b = 15
          elseif G.active_snapshot == obj.id then b = 10
          elseif G.snapshots[obj.id] ~= nil then b = 6
          else b = 2 end
@@ -464,10 +511,10 @@ function GridNav.redraw(G, g)
              if s then
                  if GridNav.cache[x][y] == 15 then b=15
                  elseif s.state == 0 then b=2 
-                 elseif s.state == 1 then b = math.floor(util.linlin(-1, 1, 5, 15, math.sin(util.time() * 5)))
+                 elseif s.state == 1 then b = math.floor(util.linlin(-1, 1, 5, 15, math.sin(now * 5)))
                  elseif s.state == 2 then b=12
                  elseif s.state == 3 then b=5
-                 elseif s.state == 4 then b = math.floor(util.linlin(-1, 1, 5, 15, math.sin(util.time() * 15)))
+                 elseif s.state == 4 then b = math.floor(util.linlin(-1, 1, 5, 15, math.sin(now * 15)))
                  end
              else b=0 end
          else b=0 end
@@ -489,11 +536,13 @@ function GridNav.redraw(G, g)
         elseif G.focus.inspect_dest==obj.id then b=15
         else 
           local energy = 0
-          for src=1, 12 do
-             if G.patch[src] and G.patch[src][obj.id] then
-                local amt = G.patch[src][obj.id] or 0
-                if amt ~= 0 then energy = energy + math.abs((G.sources_val[src] or 0) * amt) end
-             end
+          -- [v3.10 OPT] solo las fuentes con entrada en este destino (cache por
+          -- destino, ver patch_cols_for). Los importes se leen siempre en vivo.
+          local cols = patch_cols_for(G, obj.id)
+          for k = 1, #cols do
+             local src = cols[k]
+             local amt = G.patch[src][obj.id] or 0
+             if amt ~= 0 then energy = energy + math.abs((G.sources_val[src] or 0) * amt) end
           end
           local alive = math.floor(energy * 5)
           b = util.clamp(1 + alive, 1, 7)
@@ -501,20 +550,18 @@ function GridNav.redraw(G, g)
       
       elseif obj.t=='rec' then 
         local id = obj.id
-        local side = (id==1) and "L" or "R"
-        local p_val = params:get("rec"..side)
+        local p_val = params:get(REC_KEYS[id])
         local c = G.coco[id]
         local mod_val = (c.gate_rec and c.gate_rec > 0.5)
         
         if GridNav.cache[x][y] == 15 then b=15
         elseif (p_val == 1) or mod_val then 
-           b = math.floor(util.linlin(-1, 1, 10, 14, math.sin(util.time() * 15)))
+           b = math.floor(util.linlin(-1, 1, 10, 14, math.sin(now * 15)))
         else b=4 end
       
       elseif obj.t=='flip' then 
         local id = obj.id
-        local side = (id==1) and "L" or "R"
-        local p_val = params:get("flip"..side)
+        local p_val = params:get(FLIP_KEYS[id])
         local c = G.coco[id]
         if GridNav.cache[x][y] == 15 then b=15
         elseif (p_val == 1) or (c.gate_flip and c.gate_flip > 0.5) then b = 10 

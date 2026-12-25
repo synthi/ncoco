@@ -93,6 +93,31 @@ local DST_NAMES = {
 -- U+03BC, so the Greek letter renders as nothing (shows "-law"). See B7.
 local BIT_NAMES = {[1]="8bit", [2]="12bit", [3]="SBC", [4]="u-law"}
 
+-- [v3.10 OPT] Cache de cadenas formateadas para draw_main. Mientras el valor no
+-- cambie NO se vuelve a llamar string.format: cero asignaciones de string por
+-- frame en regimen. Dos tablas paralelas (valor crudo y cadena ya formateada),
+-- no una tabla por entrada: la comparacion es una igualdad de numeros y no se
+-- crea ningun objeto. Si el valor es NaN la comparacion siempre falla y se
+-- reformatea (comportamiento correcto: NaN ~= NaN).
+local fmt_val, fmt_str = {}, {}
+local function fmt_cached(key, value, spec)
+  if fmt_val[key] == value and fmt_str[key] ~= nil then return fmt_str[key] end
+  local s = string.format(spec, value)
+  fmt_val[key] = value
+  fmt_str[key] = s
+  return s
+end
+
+-- [v3.10 OPT] petal_polarity es un param GLOBAL, pero draw_scope lo consultaba
+-- una vez por llamada (6 veces por frame si se dibujaban 6 scopes). El
+-- inspector del petalo ahora lo lee UNA vez por frame y lo pasa como 8o
+-- argumento `bipolar` (que ya existia desde v3.05). draw_scope CONSERVA su
+-- fallback cuando bipolar == nil, de modo que las llamadas antiguas y los tests
+-- que lo invocan directamente siguen dando exactamente el mismo resultado.
+local function petals_bipolar()
+  return (params:get("petal_polarity") or 1) == 2
+end
+
 function UI.update_histories(G)
   for i=1, 2 do
     if not G.trail_head[i] then G.trail_head[i]=1 end
@@ -217,10 +242,10 @@ function UI.draw_main(G)
   screen.rect(57, 64, 1, -(ol * 31)); screen.fill() 
   screen.rect(70, 64, 1, -(or_ * 31)); screen.fill() 
   
-  screen.level(3); screen.move(2, 8); screen.text("E1:VOL "); screen.level(15); screen.text(string.format("%.1f", params:get("global_vol") or 1))
-  screen.level(3); screen.move(2, 60); screen.text("E2:MON "); screen.level(15); screen.text(string.format("%.2f", params:get("monitor_vol") or 0))
+  screen.level(3); screen.move(2, 8); screen.text("E1:VOL "); screen.level(15); screen.text(fmt_cached("e1_vol", params:get("global_vol") or 1, "%.1f"))
+  screen.level(3); screen.move(2, 60); screen.text("E2:MON "); screen.level(15); screen.text(fmt_cached("e2_mon", params:get("monitor_vol") or 0, "%.2f"))
   
-  screen.level(3); screen.move(85, 60); screen.text("E3:CHS"); screen.level(15); screen.move(126, 60); screen.text_right(string.format("%.0f%%", params:get("global_chaos")*100))
+  screen.level(3); screen.move(85, 60); screen.text("E3:CHS"); screen.level(15); screen.move(126, 60); screen.text_right(fmt_cached("e3_chs", params:get("global_chaos")*100, "%.0f%%"))
   
   UI.draw_popup(G)
 end
@@ -379,10 +404,13 @@ function UI.draw_petal_inspector(G, id)
   local rng_idx=params:get("p"..id.."range") or 1
   local shp = shp_idx==1 and "TRI" or "T/H"
   local rng = rng_idx==1 and "LFO" or "AUD"
+  -- [v3.10 OPT] una sola lectura de petal_polarity por frame; el scope la recibe
+  -- como 8o argumento en vez de consultarla el mismo.
+  local bipolar = petals_bipolar()
 
   screen.level(0); screen.rect(0,0,128,64); screen.fill(); screen.level(15)
   screen.move(5,10); screen.text(SRC_NAMES[id]); screen.move(120,10); screen.text_right(string.format("%.2f Hz", p))
-  screen.rect(10,20,108,25); screen.stroke(); UI.draw_scope(G,id,10,20,108,25,1); 
+  screen.rect(10,20,108,25); screen.stroke(); UI.draw_scope(G,id,10,20,108,25,1,bipolar); 
   screen.level(4); screen.move(10,55); screen.text("E2:FREQ"); 
   screen.move(64,55); screen.text("E3:CHAOS"); screen.level(15); screen.move(126,55); screen.text_right(string.format("%.2f", ch))
   screen.level(4); screen.move(10,62); screen.text("K2:"..rng); 
@@ -462,7 +490,10 @@ function UI.draw_patch_menu(G)
   screen.move(64,25); screen.text_center("PATCHING..."); screen.move(64,35); screen.text_center(SRC_NAMES[src].." > "..DST_NAMES[dst])
   screen.move(64,40); screen.level(2); screen.line_rel(40,0); screen.move(64,40); screen.line_rel(-40,0); screen.stroke(); screen.level(15); screen.move(64,40); screen.line_rel(val*40,0); screen.stroke(); screen.circle(64+(val*40),40,2); screen.fill()
   screen.level(15); screen.move(115, 20); screen.text_right(string.format("%.0f%%",val*100))
-  UI.draw_scope(G,src,30,48,68,10,math.abs(val))
+  -- [v3.10 OPT] mismo criterio que draw_scope (id <= 6 => petalos), pero
+  -- resuelto aqui una sola vez en vez de dentro del scope.
+  local bipolar = (src <= 6) and petals_bipolar() or false
+  UI.draw_scope(G,src,30,48,68,10,math.abs(val),bipolar)
   UI.draw_popup(G)
 end
 return UI
