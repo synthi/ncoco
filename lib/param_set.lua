@@ -1,4 +1,5 @@
--- lib/param_set.lua v3.07
+-- lib/param_set.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SE ELIMINA el parametro "Petal S&H/T&H" (decision del autor): la salida
 --   retentiva de los petalos es siempre Track & Hold. GLOBALS baja de 9 a 8.
 --   Los PSET existentes no se rompen: el parametro desaparece del menu y ya no

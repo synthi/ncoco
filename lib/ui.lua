@@ -1,4 +1,5 @@
--- lib/ui.lua v3.07
+-- lib/ui.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- CHANGELOG v3.07 (LINEA DE CERO CONTINUA EN LOS DOS SCOPES + ETIQUETA T/H):
 -- 1. La linea de cero del scope bipolar pasa de PUNTOS a una linea continua de
 --    1 px, y se anade la MISMA linea al inspector de DESTINOS. Mismo nivel (4),

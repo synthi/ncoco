@@ -1,4 +1,16 @@
--- ncoco.lua v3.07
+-- ncoco.lua v3.10
+-- CHANGELOG v3.10 (SOLO ETIQUETA: rama fix/stability-and-storage; sin cambios de audio):
+-- 1. Storage.load rellena la matriz 12x24 ENTERA (0.0 en filas/columnas ausentes) y
+--    manda 24 /patch_sc: ninguna modulacion del PSET anterior queda activa en SC.
+-- 2. /buffer_info actualiza tape_len_L o tape_len_R segun el canal (args[1]).
+-- 3. base_speed viaja en Storage y en los snapshots: params:bang() ya no pisa
+--    speedL/R, tape_len_L/R ni vol_l/vol_r.
+-- 4. grid: on_grid_key se reasigna en recover_grid/grid.add, mas grid.remove y sin
+--    avisos de recuperacion cuando nunca hubo grid.
+-- 5. Engine_Ncoco.sc: sample rate real del servidor, Sanitize.ar antes de BufWr, un
+--    solo BufSampleRate.kr y -43 vars / -25 ugens (wireBufs 44/64 intacto).
+-- 6. Secuenciador: release protegido (press_time nil tras cargar PSET), LEDs con
+--    clamp 0..15 y _data.lua escrita atomica (.tmp + os.rename).
 -- CHANGELOG v3.07 (S&H FUERA, LINEA DE CERO CONTINUA, ETIQUETA T/H):
 -- 1. SE ELIMINA el modo Sample & Hold (decision del autor). La salida retentiva
 --    de los 6 petalos es SIEMPRE Track & Hold. Se van el parametro "Petal
@@ -233,7 +245,7 @@ engine.name = 'Ncoco'
 -- [v3.01] Version centralizada. Antes cada archivo llevaba su "vN.NN" y el
 -- banner del script se quedo en v2.14 durante toda la v3.00: no habia una
 -- unica fuente de verdad. Esto es lo que se muestra al arrancar.
-local NCOCO_VERSION = "3.07"
+local NCOCO_VERSION = "3.10"
 
 local function safe_include(name)
   local ok, result = pcall(include, name)

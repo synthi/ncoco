@@ -1,4 +1,5 @@
--- lib/storage.lua v3.07
+-- lib/storage.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SOLO la etiqueta de version. El codigo de este archivo NO se toco.
 -- v3.01 (continúa la FASE 4): BUG DEL SECUENCIADOR.
 -- Storage.load hacia `G.sequencers = data.sequencers`, pero run_sequencer()

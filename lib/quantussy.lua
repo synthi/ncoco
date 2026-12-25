@@ -1,4 +1,5 @@
--- lib/quantussy.lua v3.07
+-- lib/quantussy.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SOLO la etiqueta de version. El codigo NO se toco. Los petalos que
 --   dibuja son los CON SHAPE, que desde v3.06 son ademas los que suena. El
 --   hexagono se dimensiona por magnitud (math.abs): un tamano negativo no

@@ -1,4 +1,5 @@
-// Engine_Ncoco.sc v3.07
+// Engine_Ncoco.sc v3.10
+// v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 // v3.07 SE ELIMINA EL MODO SAMPLE & HOLD (decision del autor):
 // 1. La salida retentiva cN de los 6 petalos es SIEMPRE Track & Hold. Se van el
 //    parametro global "Petal S&H/T&H" (ver param_set.lua) y, aqui, el arg pGate

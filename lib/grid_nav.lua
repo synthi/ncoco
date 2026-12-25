@@ -1,4 +1,5 @@
--- lib/grid_nav.lua v3.07
+-- lib/grid_nav.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SOLO la etiqueta de version. El codigo NO se toco. El bipolar no le
 --   afecta: ya se protege con math.abs en sus dos lecturas de sources_val.
 -- v3.03 (LATIDO deja de dar falsas alarmas):
