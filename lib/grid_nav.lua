@@ -72,9 +72,12 @@ GridNav.last_redraw = 0
 
 -- [v3.10 OPT] Claves de parametro precomputadas. Antes se hacia "rec"..side y
 -- "flip"..side en cada frame del grid (2 concatenaciones por frame) y en cada
--- tecla; ahora son literales indexados por obj.id.
-local REC_KEYS  = { "rec1",  "rec2"  }
-local FLIP_KEYS = { "flip1", "flip2" }
+-- tecla; ahora son literales indexados por obj.id (1 = canal L, 2 = canal R).
+-- OJO: los parametros reales son recL/recR/flipL/flipR (param_set.lua:205 y
+-- siguientes, con s = "L"/"R"); un "rec1"/"rec2" aqui revienta en hardware con
+-- "invalid paramset index" en cada frame del grid.
+local REC_KEYS  = { "recL",  "recR"  }
+local FLIP_KEYS = { "flipL", "flipR" }
 
 -- [v3.10 OPT] Cache de COLUMNAS ACTIVAS de G.patch por destino.
 -- El bucle de energia de los jacks (tipo 'jack'/'p_jack') recorria las 12

@@ -44,6 +44,7 @@ local uisrc  = read('lib/ui.lua')
 local navsrc = read('lib/grid_nav.lua')
 local ncsrc  = read('ncoco.lua')
 local stsrc  = read('lib/storage.lua')
+local pssrc  = read('lib/param_set.lua')
 
 print("1. quantussy: draw_shape fuera del bucle e ids precomputados")
 local qdraw = slice(qsrc, 'function Q.draw(G)', '\nreturn Q')
@@ -90,9 +91,13 @@ check("redraw lee el reloj una vez (local now = util.time())",
       redraw:find('local now = util.time()', 1, true) ~= nil)
 check("dentro de redraw quedan 2 lecturas de util.time() (now + last_redraw)",
       count(redraw, 'util.time()') == 2, "encontradas " .. count(redraw, 'util.time()'))
-check("REC_KEYS / FLIP_KEYS precomputadas",
-      navsrc:find('local REC_KEYS  = { "rec1",  "rec2"  }', 1, true) ~= nil and
-      navsrc:find('local FLIP_KEYS = { "flip1", "flip2" }', 1, true) ~= nil)
+check("REC_KEYS / FLIP_KEYS precomputadas con los NOMBRES REALES",
+      navsrc:find('local REC_KEYS  = { "recL",  "recR"  }', 1, true) ~= nil and
+      navsrc:find('local FLIP_KEYS = { "flipL", "flipR" }', 1, true) ~= nil,
+      "rec1/rec2 NO existen en norns: son recL/recR (param_set.lua:205)")
+check("esos nombres son los que registra param_set.lua",
+      pssrc:find('params:add_binary("rec"..s', 1, true) ~= nil and
+      pssrc:find('local s = (i==1) and "L" or "R"', 1, true) ~= nil)
 check("redraw usa REC_KEYS[id] / FLIP_KEYS[id] y no concatena",
       redraw:find('params:get(REC_KEYS[id])', 1, true) ~= nil and
       redraw:find('params:get(FLIP_KEYS[id])', 1, true) ~= nil and
@@ -137,6 +142,15 @@ for s = 1, 12 do
   G.sources_val[s] = 0.2 * s
 end
 GridNav.init_map(G)
+-- [GUARD] params ESTRICTO durante el redraw: solo acepta los ids que el grid
+-- puede pedir de verdad. Un "rec1"/"rec2" hardcodeado revienta aqui igual que
+-- revento en norns-skuld ("invalid paramset index: rec1" en matron.log).
+local real_get = H.params.get
+local ALLOWED = { recL = true, recR = true, flipL = true, flipR = true }
+H.params.get = function(self, k)
+  if not ALLOWED[k] then error("invalid paramset index: " .. tostring(k)) end
+  return real_get(self, k)
+end
 -- led_at devuelve el brillo VIGENTE en (x,y) tras el redraw: si el LED no se
 -- reenvia (cache de grid = sin cambio) devuelve el ultimo valor enviado.
 local vigente = {}
@@ -170,6 +184,7 @@ local b6 = led_at(2, 3)                       -- energy 0.6 + 0.6 = 1.2 -> 6 -> 
 check("reset_cache() invalida la cache (red de seguridad de ~5 s)", b6 == 7,
       "esperado 7, obtenido " .. tostring(b6))
 _G.include = saved_include
+H.params.get = real_get
 
 print("6. Zero-alloc en regimen: Q.draw no asigna")
 local noop = {}
