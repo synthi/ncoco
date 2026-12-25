@@ -56,8 +56,17 @@ function Params.init(SC, G, _16n)
   -- En v3.07 se elimino "Petal S&H/T&H", asi que el grupo baja de 9 a 8. Lo
   -- vigila tools/verify_p30_groups.lua: si anades un param aqui, sube el numero.
   params:add_group("GLOBALS", 8)
+  -- [fix] global_vol es una macro que escribe vol_l/vol_r. params:bang()
+  -- reejecuta TODAS las acciones; si se reaplica con el mismo valor despues
+  -- de cargar un PSET pisaria unos vol_l/vol_r distintos. Solo propaga cuando
+  -- el valor cambia de verdad.
+  local last_global_vol = 1.0
   params:add_control("global_vol", "Master Vol", controlspec.new(0, 2, "lin", 0, 1))
-  params:set_action("global_vol", function(x) params:set("vol_l", x); params:set("vol_r", x) end)
+  params:set_action("global_vol", function(x)
+    if x == last_global_vol then return end
+    last_global_vol = x
+    params:set("vol_l", x); params:set("vol_r", x)
+  end)
   
   params:add_control("monitor_vol", "Monitor Level", controlspec.new(0, 1.2, "lin", 0, 1.0))
   params:set_action("monitor_vol", function(x) SC.set_monitor_level(x) end)
@@ -104,8 +113,14 @@ function Params.init(SC, G, _16n)
   params:add_control("tape_len_R", "Loop Length R", controlspec.new(0.01, 60, "exp", 0, 8.0, "s"))
   params:set_action("tape_len_R", function(x) engine.loopLenR(x) end)
   
+  -- [fix] tape_len es el control legacy (oculto). Su accion tampoco debe
+  -- reaplicarse en params:bang() sobre unas tape_len_L/R distintas cargadas
+  -- de un PSET: solo propaga al cambiar de valor. Su default es 8.0.
+  local last_tape_len = 8.0
   params:add_control("tape_len", "Loop Length (Legacy)", controlspec.new(0.1, 60, "lin", 0.1, 8.0))
   params:set_action("tape_len", function(x) 
+     if x == last_tape_len then return end
+     last_tape_len = x
      params:set("tape_len_L", x)
      params:set("tape_len_R", x)
   end)
@@ -134,6 +149,11 @@ function Params.init(SC, G, _16n)
   end)
 
   -- 2. COCO CHANNEL STRIPS
+  -- [fix] speed_offset es una macro sobre speedL/R. Igual que global_vol: en
+  -- params:bang() no debe reaplicarse si el offset no ha cambiado, o pisaria
+  -- la velocidad cargada de un PSET (o ajustada a mano). El base_speed se
+  -- persiste/restaura en Storage y snapshots.
+  local last_speed_offset = { L = 0.0, R = 0.0 }
   for i=1, 2 do
     local s = (i==1) and "L" or "R"
     local num = (i==1) and "1" or "2"
@@ -156,6 +176,8 @@ function Params.init(SC, G, _16n)
     
     params:add_control("speed_offset"..s, "Speed Offset "..num, controlspec.new(-0.5, 0.5, "lin", 0, 0.0))
     params:set_action("speed_offset"..s, function(offset) 
+       if offset == last_speed_offset[s] then return end
+       last_speed_offset[s] = offset
        local base = G.coco[i].base_speed or 1.0
        params:set("speed"..s, base + offset)
     end)

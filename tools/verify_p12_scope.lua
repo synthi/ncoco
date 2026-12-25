@@ -105,10 +105,13 @@ end
 -- debe valer exactamente el valor modulado recortado a -1..+1.
 -- Un valor de +1 toca el borde superior, -1 el inferior, 0 el centro.
 --------------------------------------------------------------------
+local BOX_Y, BOX_H = 10, 40
+local W = 119
+
 local function referencia_rel(G, id, h)
   local head, len = G.scope_head, G.SCOPE_LEN
   local w = 119
-  local center_y = 15 + h / 2
+  local center_y = BOX_Y + h / 2
   local out = {}
   for x = 0, w - 1 do
     local sum = 0
@@ -121,7 +124,7 @@ local function referencia_rel(G, id, h)
     local v = util.clamp(sum, -1, 1)
     local py = center_y - (v * (h / 2))
     -- recorte a la caja
-    py = math.max(15, math.min(15 + h, py))
+    py = math.max(BOX_Y, math.min(BOX_Y + h, py))
     out[#out + 1] = (center_y - py) / (h / 2)
   end
   return out
@@ -130,9 +133,6 @@ end
 --------------------------------------------------------------------
 print('== #12: el scope del inspector de destinos, valores y dibujo ==')
 print('')
-
-local BOX_Y, BOX_H = 15, 43
-local W = 119
 
 for _, mode in ipairs{ 'cero', 'sparse', 'saltos', 'saturado' } do
   local G = build(mode)
@@ -158,8 +158,8 @@ for _, mode in ipairs{ 'cero', 'sparse', 'saltos', 'saturado' } do
     end
   end
 
-  print(string.format('  %-10s metodo=%-7s puntos=%3d  %s', mode, metodo, #pts,
-    iguales and 'forma de la onda IDENTICA a la referencia' or 'FORMA DISTINTA'))
+  check(string.format('%s: forma de la onda IDENTICA a la referencia (metodo=%s, puntos=%d)',
+    mode, metodo, #pts), iguales)
 
   -- la onda no puede salirse de la caja
   local miny, maxy = 999, -999
@@ -168,8 +168,8 @@ for _, mode in ipairs{ 'cero', 'sparse', 'saltos', 'saturado' } do
     if p.y > maxy then maxy = p.y end
   end
   local dentro = (miny >= BOX_Y - 0.01) and (maxy <= BOX_Y + BOX_H + 0.01)
-  print(string.format('    %s dentro de la caja y=%d..%d (min %.2f max %.2f)',
-    dentro and 'PASA ' or 'FALLA', BOX_Y, BOX_Y + BOX_H, miny, maxy))
+  check(string.format('%s: dentro de la caja y=%d..%d (min %.2f max %.2f)',
+    mode, BOX_Y, BOX_Y + BOX_H, miny, maxy), dentro)
 end
 
 print('')

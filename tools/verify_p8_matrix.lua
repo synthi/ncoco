@@ -78,6 +78,8 @@ end
 if diff == 0 then
   print(string.format("RESULTADO: estado final IDENTICO en las %d celdas", cells))
   print("Las llamadas intermedias de A eran redundantes: el motor nunca las ve.")
+  os.exit(0)
 else
   print(string.format("RESULTADO: %d celdas DISTINTAS  <-- NO APLICAR", diff))
+  os.exit(1)
 end

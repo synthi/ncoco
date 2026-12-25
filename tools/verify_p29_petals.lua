@@ -118,8 +118,11 @@ eq('LocalOut = 10, cuadrados con LocalIn',
 -- 236 (los 2 K2A nuevos) y el COSTE REAL es +8 ugens (6 tanh + 2 K2A).
 -- [v3.07] Se van 18 ugens con el modo S&H: 6 Select de eleccion + 6 Latch +
 -- los 6 Trig1 (los relojes t1..t6, que solo existian para el Latch). 236 -> 218.
-eq('ugens (aprox. del patron) = 218 (baseline v3.03 210, -18 por el S&H eliminado)',
-   count(sc, '%w+%.ar%(') + count(sc, '%w+%.kr%('), 218)
+-- [fix estabilidad] +4 ugens reales: 2 Sanitize.ar antes de BufWr (proteccion
+-- NaN/inf en la cinta) y 2 BufSampleRate.kr en endL/endR (sample rate real del
+-- servidor en vez del literal 48000). 218 -> 222.
+eq('ugens (aprox. del patron) = 222 (v3.07 218 + 2 Sanitize + 2 BufSampleRate)',
+   count(sc, '%w+%.ar%(') + count(sc, '%w+%.kr%('), 222)
 check('la etapa B tiene los 6 tanh que el patron NO ve (coste real +8 ugens)',
       count(sc, 'out%d%.tanh') == 6, 'tanh en la etapa B: ' .. count(sc, 'out%d%.tanh'))
 

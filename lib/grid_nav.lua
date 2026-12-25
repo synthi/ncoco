@@ -322,7 +322,7 @@ function GridNav.key(G, g, x, y, z, simulated)
                s.state = 2; s.start_time = util.time(); s.step = 1
             end
          elseif z == 0 then
-            if util.time() - s.press_time > 1.0 then
+            if s.press_time and (util.time() - s.press_time > 1.0) then
                s.state = 0; s.data = {};
             end
          end
@@ -478,7 +478,7 @@ function GridNav.redraw(G, g)
            else b=2 end
         elseif G.focus.source==obj.id then b=15 
         else 
-           b=util.round(util.linlin(0,1,6,15,math.abs(G.sources_val[obj.id] or 0))) 
+           b=util.clamp(util.round(util.linlin(0,1,6,15,math.abs(G.sources_val[obj.id] or 0))), 0, 15)
         end
       elseif obj.t=='jack' or obj.t=='p_jack' then
         if G.focus.source then

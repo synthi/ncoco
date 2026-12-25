@@ -21,6 +21,32 @@ function Storage.get_filename(pset_number)
   return _path.data .. "ncoco/" .. name .. "_data.lua"
 end
 
+-- [fix] Escritura atomica de _data.lua: se escribe primero a .tmp y solo si
+-- tab.save termina sin error se renombra sobre el archivo final. Un corte de
+-- luz o cerrar la app a mitad del guardado deja el _data.lua anterior intacto
+-- (nunca un archivo truncado a medias).
+local function write_atomic(data, path)
+  local tmp = path .. ".tmp"
+  local ok, err = pcall(tab.save, data, tmp)
+  if not ok then
+    print("Storage.save: error escribiendo " .. tmp .. ": " .. tostring(err))
+    os.remove(tmp)
+    return false
+  end
+  if err then
+    print("Storage.save: error escribiendo " .. tmp .. ": " .. tostring(err))
+    os.remove(tmp)
+    return false
+  end
+  local renamed, rerr = os.rename(tmp, path)
+  if not renamed then
+    print("Storage.save: error renombrando " .. tmp .. " -> " .. path .. ": " .. tostring(rerr))
+    os.remove(tmp)
+    return false
+  end
+  return true
+end
+
 function Storage.save(G, pset_number)
   if not pset_number then return end
   
@@ -46,6 +72,33 @@ function Storage.save(G, pset_number)
   for i=1, 4 do
      if G.sequencers[i].state == 2 then seq_states[i] = true else seq_states[i] = false end
   end
+
+  -- [fix] No serializar estado de runtime: press_time (sello del gesto de
+  -- borrado) y double_click_timer (corrutina/ID de clock) no sobreviven a la
+  -- carga y no deben ir al _data.lua. Se guarda una copia limpia por sequencer.
+  local seq_save = {}
+  for i=1, 4 do
+     local s = G.sequencers[i]
+     if s then
+        local copy = {}
+        for k, v in pairs(s) do
+           if k ~= "press_time" and k ~= "double_click_timer" then
+              copy[k] = v
+           end
+        end
+        seq_save[i] = copy
+     end
+  end
+
+  -- [fix] base_speed (referencia de la que cuelga speed_offset) y velocidad
+  -- actual por COCO: al cargar un PSET/snapshot, params:read dispara la accion
+  -- de speed_offset con el base_speed viejo; con estos datos se restaura el
+  -- base y se reaplica la velocidad exacta guardada.
+  local base_speeds = {
+     (G.coco[1] and G.coco[1].base_speed) or 1.0,
+     (G.coco[2] and G.coco[2].base_speed) or 1.0
+  }
+  local speeds = { params:get("speedL"), params:get("speedR") }
   
   local data = {
     patch = G.patch,
@@ -58,7 +111,9 @@ function Storage.save(G, pset_number)
     tape_len_l = len_l,
     tape_len_r = len_r,
     
-    sequencers = G.sequencers,
+    sequencers = seq_save,
+    base_speeds = base_speeds,
+    speeds = speeds,
     
     -- v4000 Additions
     snapshots = G.snapshots,
@@ -66,7 +121,7 @@ function Storage.save(G, pset_number)
     seq_active_states = seq_states
   }
   
-  tab.save(data, Storage.get_filename(pset_number))
+  write_atomic(data, Storage.get_filename(pset_number))
 end
 
 function Storage.load(G, SC, pset_number)
@@ -74,23 +129,49 @@ function Storage.load(G, SC, pset_number)
   local file = Storage.get_filename(pset_number)
   
   if util.file_exists(file) then
-    local data = tab.load(file)
+    local ok, data, lerr = pcall(tab.load, file)
+    if not ok then
+      print("Storage.load: error leyendo " .. file .. ": " .. tostring(data))
+      data = nil
+    elseif not data then
+      print("Storage.load: no se pudo leer " .. file .. ": " .. tostring(lerr))
+    end
     if data then
       -- 1. Restore Static Data (Instant)
       -- 12 = numero real de fuentes (globals.lua crea 12). Con 10 las salidas
       -- COCO (11, 12) se perdian al cargar: quedaban desconectadas.
-      -- Un PSET antiguo guardado con 10 fuentes sigue siendo valido: las filas
-      -- que no existan se dejan como estaban.
+      -- [fix] Rellenar la matriz ENTERA (0.0 en filas/columnas ausentes) y
+      -- despues una sola llamada por destino, igual que G.snap_apply. Antes
+      -- solo se llamaba a update_matrix para valores ~= 0: las modulaciones
+      -- del PSET anterior quedaban activas en SuperCollider.
       if data.patch then
         for src=1, 12 do
-          if data.patch[src] then 
-             for dst=1, 24 do 
-                local val = data.patch[src][dst] or 0.0 
-                G.patch[src][dst] = val
-                if val ~= 0 then SC.update_matrix(dst, G) end
-             end
+          for dst=1, 24 do
+            G.patch[src][dst] = (data.patch[src] and data.patch[src][dst]) or 0.0
           end
         end
+        for dst=1, 24 do SC.update_matrix(dst, G) end
+      end
+
+      -- [fix] Restaurar base_speed y velocidad por COCO. params:read ya
+      -- disparo speed_offset con el base_speed viejo, asi que se reaplica la
+      -- velocidad guardada (o base + offset si el fichero es de una version
+      -- sin speeds) para no destruir speedL/speedR.
+      if data.base_speeds then
+        for i=1, 2 do
+          if data.base_speeds[i] then
+            G.coco[i].base_speed = data.base_speeds[i]
+          end
+        end
+      end
+      if data.speeds then
+        if data.speeds[1] then params:set("speedL", data.speeds[1]) end
+        if data.speeds[2] then params:set("speedR", data.speeds[2]) end
+      elseif data.base_speeds then
+        local base_l = (G.coco[1] and G.coco[1].base_speed) or 1.0
+        local base_r = (G.coco[2] and G.coco[2].base_speed) or 1.0
+        params:set("speedL", base_l + (params:get("speed_offsetL") or 0))
+        params:set("speedR", base_r + (params:get("speed_offsetR") or 0))
       end
       
       if data.dest_gains then 
@@ -98,11 +179,15 @@ function Storage.load(G, SC, pset_number)
          SC.update_dest_gains(G) 
       end
       
-      -- [MOD] Load lengths correctly
-      -- First load legacy (sets both), then overwrite with specifics if they exist
-      if data.tape_len then params:set("tape_len", data.tape_len) end
-      if data.tape_len_l then params:set("tape_len_L", data.tape_len_l) end
-      if data.tape_len_r then params:set("tape_len_R", data.tape_len_r) end
+      -- [fix] Longitudes L/R independientes. El legacy solo se usa cuando el
+      -- fichero no trae longitudes especificas (datos de versiones antiguas):
+      -- asi su accion no pisa una L y una R distintas cargadas del PSET.
+      if data.tape_len_l or data.tape_len_r then
+        if data.tape_len_l then params:set("tape_len_L", data.tape_len_l) end
+        if data.tape_len_r then params:set("tape_len_R", data.tape_len_r) end
+      elseif data.tape_len then
+        params:set("tape_len", data.tape_len)
+      end
       
       -- Load Snapshots to Memory
       if data.snapshots then G.snapshots = data.snapshots end
@@ -128,6 +213,7 @@ function Storage.load(G, SC, pset_number)
                dst.last_cpu_time = util.time()
                dst.start_time = util.time()
                dst.double_click_timer = nil
+               dst.press_time = nil
                -- Solo poner estado 3 si hay datos grabados
                if dst.data and #dst.data > 0 then
                   dst.state = 3 -- Stopped (Ready)

@@ -256,6 +256,15 @@ local screen_metro
 local clock_ids = {}
 local grid_recover_cid   -- [v3.01] id del clock de recuperacion del grid
 
+-- [fix] Handler de teclas del grid reutilizable. grid.connect(port) devuelve
+-- OTRA tabla de vport (una por puerto); si al reconectar se reasigna `g` sin
+-- volver a colgarle .key, los LEDs funcionan pero los botones quedan muertos.
+local function on_grid_key(x, y, z)
+  if not G.loaded then return end
+  GridNav.key(G, g, x, y, z)
+end
+g.key = on_grid_key
+
 if not util.file_exists(_path.audio .. "ncoco") then
   util.make_dir(_path.audio .. "ncoco")
 end
@@ -288,6 +297,10 @@ function G.snap_capture()
   end
   data.transport = {
      speedL = params:get("speedL"), speedR = params:get("speedR"),
+     -- [fix] base_speed de cada COCO: speed_offset se apoya en el; sin
+     -- guardarlo, tras cargar un snapshot params:bang() recalcularia mal speed.
+     base_speedL = G.coco[1].base_speed or 1.0,
+     base_speedR = G.coco[2].base_speed or 1.0,
      recL = params:get("recL"), recR = params:get("recR"),
      flipL = params:get("flipL"), flipR = params:get("flipR"),
      skipModeL = params:get("skip_modeL"), skipModeR = params:get("skip_modeR"),
@@ -330,6 +343,10 @@ function G.snap_apply(data)
   end
   if data.transport then
      local t = data.transport
+     -- [fix] base_speed ANTES de las velocidades: ha de quedar restaurado para
+     -- que futuros cambios de speed_offset no partan de un base rancio.
+     G.coco[1].base_speed = t.base_speedL or G.coco[1].base_speed or 1.0
+     G.coco[2].base_speed = t.base_speedR or G.coco[2].base_speed or 1.0
      params:set("speedL", t.speedL or 1); params:set("speedR", t.speedR or 1)
      params:set("recL", t.recL or 0); params:set("recR", t.recR or 0)
      params:set("flipL", t.flipL or 0); params:set("flipR", t.flipR or 0)
@@ -517,7 +534,9 @@ end
 -- lo rearma engine.load(), que re-asigna los buffers de 60 s y cortaria el audio
 -- en directo. Ese caso se REGISTRA, no se "arregla" a ciegas.
 local last_recover = 0
-local grid_was_attached = true
+-- [fix] Si NUNCA hubo un grid conectado no debe sonar el aviso de "g.device
+-- nil" ni recuperar en bucle: se parte del estado real de los vports.
+local grid_was_attached = (GridNav.find_device_port() ~= nil)
 local function recover_grid(reason)
    local now = util.time()
    if now - last_recover < 2.0 then return end      -- antirrebote
@@ -528,6 +547,9 @@ local function recover_grid(reason)
       g = grid.connect(port)
       print("  -> reenganchado a vport " .. port)
    end
+   -- [fix] grid.connect(port) devuelve OTRA tabla de vport: hay que colgarle
+   -- el handler de teclas o la rejilla recuperada se queda sin botones.
+   if g then g.key = on_grid_key end
    -- [v3.03] SIN g:all(0): era eso lo que parpadeaba (ver comentario arriba).
    -- reset_cache() solo ya fuerza el reenvio completo en el proximo tick.
    GridNav.reset_cache()
@@ -575,10 +597,17 @@ function init()
       G.last_osc_time = util.time()
       
     elseif path == '/buffer_info' then
+      -- [fix] args[1] = canal (1|2), args[2] = duracion. Cada canal actualiza
+      -- SOLO su longitud: el legacy "tape_len" igualaba L y R y pisaba el otro.
+      local ch = args[1]
       local dur = args[2]
-      if dur > 0 then
+      if type(dur) == "number" and dur > 0 then
          dur = util.clamp(dur, 0.1, 60.0)
-         params:set("tape_len", dur)
+         if ch == 1 then
+            params:set("tape_len_L", dur)
+         elseif ch == 2 then
+            params:set("tape_len_R", dur)
+         end
       end
     end
   end
@@ -755,8 +784,23 @@ function init()
        local port = dev and dev.port
        print("Grid Reconnected - Resetting Cache" .. (port and (" (vport "..port..")") or ""))
        if port then g = grid.connect(port) end
+       -- [fix] La vport nueva necesita su handler de teclas.
+       if g then g.key = on_grid_key end
        GridNav.reset_cache()
        grid_was_attached = (g.device ~= nil)
+    end
+
+    -- [fix] Al desenchufar un grid no hay que seguir avisando de "g.device nil"
+    -- ni intentar recuperar: se limpia el handler del vport y el estado.
+    grid.remove = function(dev)
+       local port = dev and dev.port
+       print("Grid Removed" .. (port and (" (vport "..port..")") or ""))
+       if port then
+          local vp = grid.connect(port)
+          if vp then vp.key = nil end
+       end
+       grid_was_attached = false
+       hb_pending_dev = nil
     end
 
     screen_metro = metro.init(); screen_metro.time = 1/30
@@ -870,11 +914,6 @@ function cleanup()
      if cid then clock.cancel(cid) end
   end
   clock_ids = {}
-end
-
-function g.key(x,y,z) 
-  if not G.loaded then return end
-  GridNav.key(G, g, x,y,z) 
 end
 
 function enc(n,d)

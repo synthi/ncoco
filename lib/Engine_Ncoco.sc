@@ -158,9 +158,14 @@ Engine_Ncoco : CroneEngine {
 	}
 
 	alloc {
+		var sr;
 		// 1. Allocate RAM & BUSES
-		bufL = Buffer.alloc(context.server, 48000 * 60, 1);
-		bufR = Buffer.alloc(context.server, 48000 * 60, 1);
+		// [fix] Sample rate real del servidor: 48000 en norns hardware, y el
+		// que tenga el host (44100/96000) en norns-skuld. Con el literal fijo
+		// la duracion y el BufRateScale no cuadraban fuera de 48 kHz.
+		sr = context.server.sampleRate;
+		bufL = Buffer.alloc(context.server, (sr * 60).asInteger, 1);
+		bufR = Buffer.alloc(context.server, (sr * 60).asInteger, 1);
 		
 		// Internal Interconnects
 		b_tape = Bus.audio(context.server, 2);      // Tape signal (Clean)
@@ -420,8 +425,8 @@ Engine_Ncoco : CroneEngine {
 			finalRateL = Select.ar(flipLogicL > 0.5, [baseSpeedL, baseSpeedL * -1]);
 			finalRateR = Select.ar(flipLogicR > 0.5, [baseSpeedR, baseSpeedR * -1]);
 			
-			endL = (loopLenL.lag(0.1) * 48000).min(BufFrames.kr(bufL));
-			endR = (loopLenR.lag(0.1) * 48000).min(BufFrames.kr(bufR));
+			endL = (loopLenL.lag(0.1) * BufSampleRate.kr(bufL)).min(BufFrames.kr(bufL));
+			endR = (loopLenR.lag(0.1) * BufSampleRate.kr(bufR)).min(BufFrames.kr(bufR));
             
 			raw_mod_skipL = (sources_sig*mod_skipL_Amts).sum * dest_gains[5];
 			raw_mod_skipR = (sources_sig*mod_skipR_Amts).sum * dest_gains[12];
@@ -546,6 +551,10 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
 				Latch.ar(muLawR, srTrigR)
 			]);
 			
+			// [fix] Sanitize antes de BufWr: un NaN/inf no debe quedar grabado
+			// en el buffer de cinta (y reinyectarse luego por el feedback).
+			writeL = Sanitize.ar(writeL);
+			writeR = Sanitize.ar(writeR);
 			BufWr.ar(writeL, bufL, ptrL); BufWr.ar(writeR, bufR, ptrR);
 
 			// [v2.20] LocalOut: 10 channels (SBC stateless)
@@ -665,8 +674,9 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
             \bus_mvol_in, b_mod_vol.index, \bus_mfilt_in, b_mod_filt.index
         ], context.xg, \addToTail);
 
-        // [FIX v10016] OSCFunc Promiscuous Mode (nil srcID)
-		osc_responder = OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("/update", *msg.drop(3)); }, '/update', nil).fix;
+		// [FIX v10016] OSCFunc Promiscuous Mode (nil srcID)
+		// [fix] Reutiliza el unico NetAddr creado en alloc (norns_addr).
+		osc_responder = OSCFunc({ |msg| norns_addr.sendMsg("/update", *msg.drop(3)); }, '/update', nil).fix;
 
         // COMMANDS MAPPING (Split Routing)
 		this.addCommand("clear_tape", "i", { |msg| var b=if(msg[1]==0,{bufL},{bufR}); b.zero; });
@@ -674,7 +684,7 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
 		
 		this.addCommand("write_tape", "isf", { |msg| 
 			var b=if(msg[1]==1,{bufL},{bufR}); 
-			var len_frames = (msg[3] * 48000).asInteger;
+			var len_frames = (msg[3] * context.server.sampleRate).asInteger;
 			b.write(msg[2], "wav", "int16", numFrames: len_frames); 
 		});
 		
@@ -685,7 +695,7 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
 			if(File.exists(path)) {
 				Buffer.read(context.server, path, 0, maxFrames, action: { |temp|
 					temp.copyData(target_buf, 0, 0, temp.numFrames);
-					norns_addr.sendMsg("/buffer_info", msg[1], temp.numFrames / 48000.0);
+					norns_addr.sendMsg("/buffer_info", msg[1], temp.numFrames / context.server.sampleRate.asFloat);
 					temp.free;
 				});
 			}
@@ -798,11 +808,16 @@ srTrigR = Impulse.ar((baseSR_R * finalRateR.abs).clip(100, 48000) * (1 + WhiteNo
 	}
 
 	free { 
-        osc_responder.free; 
-        synth_core.free; 
-        synth_out.free; 
-        bufL.free; bufR.free; 
-        b_tape.free; b_mon.free; b_mod_vol.free; b_mod_filt.free; 
-        b_bleed.free;
+        if(osc_responder.notNil) { osc_responder.free };
+        if(synth_core.notNil) { synth_core.free };
+        if(synth_out.notNil) { synth_out.free };
+        if(bufL.notNil) { bufL.free };
+        if(bufR.notNil) { bufR.free };
+        if(b_tape.notNil) { b_tape.free };
+        if(b_mon.notNil) { b_mon.free };
+        if(b_mod_vol.notNil) { b_mod_vol.free };
+        if(b_mod_filt.notNil) { b_mod_filt.free };
+        if(b_bleed.notNil) { b_bleed.free };
+        if(norns_addr.notNil) { norns_addr.disconnect };
     }
 }

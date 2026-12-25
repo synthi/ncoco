@@ -88,7 +88,7 @@ if old_path then
   local ahora = capture_all('lib/ui.lua')
   local antes = capture_all(old_path)
   if ahora == antes then
-    print('  PASA  los 96 dibujos (4 matrices x 24 destinos) son IDENTICOS')
+    check('los 96 dibujos (4 matrices x 24 destinos) son IDENTICOS', true)
   else
     -- localizar las diferencias
     local la, lb = {}, {}
@@ -103,7 +103,7 @@ if old_path then
         end
       end
     end
-    print(string.format('  FALLA %d lineas difieren', n))
+    check(string.format('los 96 dibujos son IDENTICOS (%d lineas difieren)', n), false)
   end
 else
   section('captura de referencia (estado actual)')
