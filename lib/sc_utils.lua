@@ -1,4 +1,5 @@
--- lib/sc_utils.lua v3.07
+-- lib/sc_utils.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SE ELIMINA SC.set_petal_gate, con el modo Sample & Hold. El motor ya
 --   no tiene p_gate y la salida retentiva de los petalos es siempre Track &
 --   Hold, asi que no queda nada que conmutar desde Lua.

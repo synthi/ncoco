@@ -119,8 +119,17 @@ check("devuelve nil si ningun vport tiene dispositivo",
       ok0 and found0 == nil, "ok="..tostring(ok0).." found="..tostring(found0))
 
 print("6. Ningun estado puede quedar colgado")
+-- [v3.10 OPT] el reloj del redraw se lee UNA vez por frame (`local now =
+-- util.time()`) y todas las celdas comparan contra `now`. El invariante que
+-- importa sigue siendo el mismo: el flash caduca por TIEMPO, no por flag.
+-- Se acepta tanto la forma antigua (util.time() - flash) como la cacheada
+-- ((now - flash)) exigiendo ademas que `now` venga de util.time().
+check("el reloj del redraw se cachea una vez por frame (local now = util.time())",
+      nav:match('local%s+now%s*=%s*util%.time%(%)'),
+      "el bucle de celdas volveria a llamar a util.time() por celda")
 check("el flash de snap expira por tiempo, no por flag",
-      nav:match('util%.time%(%)%s*-%s*flash%s*%)%s*<%s*1%.6'),
+      (nav:match('%(util%.time%(%)%s*-%s*flash%)%s*<%s*1%.6') or
+       nav:match('%(now%s*-%s*flash%)%s*<%s*1%.6')),
       "snap_timers volveria a depender de una corrutina")
 check("refresh() se llama siempre (no solo si cambio algo)",
       nav:match('\n%s+g:refresh%(%)%s*\n') ~= nil and

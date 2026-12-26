@@ -1,4 +1,5 @@
--- lib/globals.lua v3.07
+-- lib/globals.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SOLO la etiqueta de version. El codigo de este archivo NO se toco.
 -- CHANGELOG v3.01:
 -- 1. NEW: M.last_osc_time — marca del ultimo /update recibido de SC. La usa

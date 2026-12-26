@@ -1,4 +1,5 @@
--- lib/16n.lua v3.07
+-- lib/16n.lua v3.10
+-- v3.10: bump de version de la rama fix/stability-and-storage (ver CHANGELOG v3.10 en ncoco.lua).
 -- v3.07: SOLO la etiqueta de version. El codigo de este archivo NO se toco.
 -- NOTA v3.01: SOLO se actualizó la etiqueta de versión (unificación del
 --   proyecto). El CÓDIGO de este archivo NO se tocó: sigue fuera de alcance

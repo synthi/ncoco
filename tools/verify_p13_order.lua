@@ -122,7 +122,9 @@ print('')
 if fallos == 0 then
   print('RESULTADO: los datos SIEMPRE llegan ordenados.')
   print('La busqueda binaria es aplicable, pero solo si se mantiene la garantia.')
+  os.exit(0)
 else
   print(string.format('RESULTADO: %d escenarios con datos desordenados.', fallos))
   print('La busqueda binaria NO es aplicable sin ordenar antes.')
+  os.exit(1)
 end

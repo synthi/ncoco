@@ -1,4 +1,28 @@
--- ncoco.lua v3.07
+-- ncoco.lua v3.10
+-- CHANGELOG v3.10-OPT (RENDIMIENTO LUA, rama fix/stability-and-storage; sin cambios
+-- de audio ni de pixeles): tecnicas sacadas de twins/grains y de la guia
+-- docs/NORNS_SC_LUA_OPTIMIZATION_GUIDE.md.
+-- 7. quantussy.lua: draw_shape sale del bucle de petalos (0 closures por frame,
+--    antes 6 x fps) e ids de parametro precomputados en PETAL_PARAM_IDS.
+-- 8. ui.lua: fmt_cached() cachea por valor las 3 cadenas de draw_main (sin
+--    string.format por frame si el valor no cambia) y petal_polarity se lee UNA
+--    vez por frame (8o argumento bipolar de draw_scope).
+-- 9. grid_nav.lua: un solo util.time() por redraw, claves rec/flip precomputadas
+--    y cache de columnas activas de G.patch por destino (288 -> ~n lecturas por
+--    frame), invalidada en cada escritura de G.patch + reset_cache cada ~5 s.
+-- 10. ncoco.lua: screen_metro a 1/60 (antes 1/30); grid_metro sigue en 1/15.
+-- CHANGELOG v3.10 (SOLO ETIQUETA: rama fix/stability-and-storage; sin cambios de audio):
+-- 1. Storage.load rellena la matriz 12x24 ENTERA (0.0 en filas/columnas ausentes) y
+--    manda 24 /patch_sc: ninguna modulacion del PSET anterior queda activa en SC.
+-- 2. /buffer_info actualiza tape_len_L o tape_len_R segun el canal (args[1]).
+-- 3. base_speed viaja en Storage y en los snapshots: params:bang() ya no pisa
+--    speedL/R, tape_len_L/R ni vol_l/vol_r.
+-- 4. grid: on_grid_key se reasigna en recover_grid/grid.add, mas grid.remove y sin
+--    avisos de recuperacion cuando nunca hubo grid.
+-- 5. Engine_Ncoco.sc: sample rate real del servidor, Sanitize.ar antes de BufWr, un
+--    solo BufSampleRate.kr y -43 vars / -25 ugens (wireBufs 44/64 intacto).
+-- 6. Secuenciador: release protegido (press_time nil tras cargar PSET), LEDs con
+--    clamp 0..15 y _data.lua escrita atomica (.tmp + os.rename).
 -- CHANGELOG v3.07 (S&H FUERA, LINEA DE CERO CONTINUA, ETIQUETA T/H):
 -- 1. SE ELIMINA el modo Sample & Hold (decision del autor). La salida retentiva
 --    de los 6 petalos es SIEMPRE Track & Hold. Se van el parametro "Petal
@@ -233,7 +257,7 @@ engine.name = 'Ncoco'
 -- [v3.01] Version centralizada. Antes cada archivo llevaba su "vN.NN" y el
 -- banner del script se quedo en v2.14 durante toda la v3.00: no habia una
 -- unica fuente de verdad. Esto es lo que se muestra al arrancar.
-local NCOCO_VERSION = "3.07"
+local NCOCO_VERSION = "3.10"
 
 local function safe_include(name)
   local ok, result = pcall(include, name)
@@ -255,6 +279,15 @@ local grid_metro
 local screen_metro
 local clock_ids = {}
 local grid_recover_cid   -- [v3.01] id del clock de recuperacion del grid
+
+-- [fix] Handler de teclas del grid reutilizable. grid.connect(port) devuelve
+-- OTRA tabla de vport (una por puerto); si al reconectar se reasigna `g` sin
+-- volver a colgarle .key, los LEDs funcionan pero los botones quedan muertos.
+local function on_grid_key(x, y, z)
+  if not G.loaded then return end
+  GridNav.key(G, g, x, y, z)
+end
+g.key = on_grid_key
 
 if not util.file_exists(_path.audio .. "ncoco") then
   util.make_dir(_path.audio .. "ncoco")
@@ -288,6 +321,10 @@ function G.snap_capture()
   end
   data.transport = {
      speedL = params:get("speedL"), speedR = params:get("speedR"),
+     -- [fix] base_speed de cada COCO: speed_offset se apoya en el; sin
+     -- guardarlo, tras cargar un snapshot params:bang() recalcularia mal speed.
+     base_speedL = G.coco[1].base_speed or 1.0,
+     base_speedR = G.coco[2].base_speed or 1.0,
      recL = params:get("recL"), recR = params:get("recR"),
      flipL = params:get("flipL"), flipR = params:get("flipR"),
      skipModeL = params:get("skip_modeL"), skipModeR = params:get("skip_modeR"),
@@ -315,6 +352,9 @@ function G.snap_apply(data)
      for d=1, 24 do
         SC.update_matrix(d, G)
      end
+     -- [v3.10 OPT] la matriz 12x24 acaba de cambiar entera: hay que rehacer la
+     -- cache de columnas activas del grid (GridNav.patch_cols).
+     GridNav.invalidate_patch_cache()
   end
   if data.petals then
      for i=1, 6 do
@@ -330,6 +370,10 @@ function G.snap_apply(data)
   end
   if data.transport then
      local t = data.transport
+     -- [fix] base_speed ANTES de las velocidades: ha de quedar restaurado para
+     -- que futuros cambios de speed_offset no partan de un base rancio.
+     G.coco[1].base_speed = t.base_speedL or G.coco[1].base_speed or 1.0
+     G.coco[2].base_speed = t.base_speedR or G.coco[2].base_speed or 1.0
      params:set("speedL", t.speedL or 1); params:set("speedR", t.speedR or 1)
      params:set("recL", t.recL or 0); params:set("recR", t.recR or 0)
      params:set("flipL", t.flipL or 0); params:set("flipR", t.flipR or 0)
@@ -517,7 +561,9 @@ end
 -- lo rearma engine.load(), que re-asigna los buffers de 60 s y cortaria el audio
 -- en directo. Ese caso se REGISTRA, no se "arregla" a ciegas.
 local last_recover = 0
-local grid_was_attached = true
+-- [fix] Si NUNCA hubo un grid conectado no debe sonar el aviso de "g.device
+-- nil" ni recuperar en bucle: se parte del estado real de los vports.
+local grid_was_attached = (GridNav.find_device_port() ~= nil)
 local function recover_grid(reason)
    local now = util.time()
    if now - last_recover < 2.0 then return end      -- antirrebote
@@ -528,6 +574,9 @@ local function recover_grid(reason)
       g = grid.connect(port)
       print("  -> reenganchado a vport " .. port)
    end
+   -- [fix] grid.connect(port) devuelve OTRA tabla de vport: hay que colgarle
+   -- el handler de teclas o la rejilla recuperada se queda sin botones.
+   if g then g.key = on_grid_key end
    -- [v3.03] SIN g:all(0): era eso lo que parpadeaba (ver comentario arriba).
    -- reset_cache() solo ya fuerza el reenvio completo en el proximo tick.
    GridNav.reset_cache()
@@ -550,6 +599,8 @@ function init()
   
   GridNav.init_map(G)
   Params.init(SC, G, _16n)
+  -- [v3.10 OPT] Storage.load reescribe G.patch entera: avisar a la cache del grid.
+  Storage.on_patch_change = GridNav.invalidate_patch_cache
   
   params.action_write = function(filename, name, number) Storage.save(G, number) end
   params.action_read = function(filename, silent, number) Storage.load(G, SC, number) end
@@ -575,10 +626,17 @@ function init()
       G.last_osc_time = util.time()
       
     elseif path == '/buffer_info' then
+      -- [fix] args[1] = canal (1|2), args[2] = duracion. Cada canal actualiza
+      -- SOLO su longitud: el legacy "tape_len" igualaba L y R y pisaba el otro.
+      local ch = args[1]
       local dur = args[2]
-      if dur > 0 then
+      if type(dur) == "number" and dur > 0 then
          dur = util.clamp(dur, 0.1, 60.0)
-         params:set("tape_len", dur)
+         if ch == 1 then
+            params:set("tape_len_L", dur)
+         elseif ch == 2 then
+            params:set("tape_len_R", dur)
+         end
       end
     end
   end
@@ -755,11 +813,29 @@ function init()
        local port = dev and dev.port
        print("Grid Reconnected - Resetting Cache" .. (port and (" (vport "..port..")") or ""))
        if port then g = grid.connect(port) end
+       -- [fix] La vport nueva necesita su handler de teclas.
+       if g then g.key = on_grid_key end
        GridNav.reset_cache()
        grid_was_attached = (g.device ~= nil)
     end
 
-    screen_metro = metro.init(); screen_metro.time = 1/30
+    -- [fix] Al desenchufar un grid no hay que seguir avisando de "g.device nil"
+    -- ni intentar recuperar: se limpia el handler del vport y el estado.
+    grid.remove = function(dev)
+       local port = dev and dev.port
+       print("Grid Removed" .. (port and (" (vport "..port..")") or ""))
+       if port then
+          local vp = grid.connect(port)
+          if vp then vp.key = nil end
+       end
+       grid_was_attached = false
+       hb_pending_dev = nil
+    end
+
+    -- [v3.10 OPT] 60 fps: con quantussy/ui ya sin asignaciones por frame, la
+    -- pantalla se refresca a la tasa nativa de norns-skuld y a 60 Hz en
+    -- hardware. grid_metro se queda en 1/15 (limite real del bus USB).
+    screen_metro = metro.init(); screen_metro.time = 1/60
     screen_metro.event = function() redraw() end
     screen_metro:start()
     
@@ -872,11 +948,6 @@ function cleanup()
   clock_ids = {}
 end
 
-function g.key(x,y,z) 
-  if not G.loaded then return end
-  GridNav.key(G, g, x,y,z) 
-end
-
 function enc(n,d)
   if not G.loaded then return end
   
@@ -884,7 +955,7 @@ function enc(n,d)
     if n==3 then
       local s, dt = G.focus.source, G.focus.last_dest
       local val = util.clamp(G.patch[s][dt] + d/100, -1, 1)
-      G.patch[s][dt] = val; SC.update_matrix(dt, G)
+      G.patch[s][dt] = val; SC.update_matrix(dt, G); GridNav.invalidate_patch_cache()
     end
     return
   end
@@ -960,6 +1031,7 @@ function key(n,z)
         local s, dt = G.focus.source, G.focus.last_dest
         G.patch[s][dt] = G.patch[s][dt] * -1
         SC.update_matrix(dt, G)
+        GridNav.invalidate_patch_cache()
         return
      end
   end
