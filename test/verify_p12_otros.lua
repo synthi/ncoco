@@ -13,10 +13,10 @@
 --   - menu de patch
 --
 -- Uso:
---   lua tools/verify_p12_otros.lua --old <ruta_ui_anterior.lua>
+--   lua test/verify_p12_otros.lua --old <ruta_ui_anterior.lua>
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 local function construir(id_foco)
   local G = {}

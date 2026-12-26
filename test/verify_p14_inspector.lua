@@ -7,7 +7,7 @@
 -- comprobar que el DIBUJO RESULTANTE ES IDENTICO, pixel a pixel.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 local UI = dofile('lib/ui.lua')
 
 local SRC, DEST = 12, 24

@@ -21,7 +21,7 @@
 --     print([round(F.getlength(chr(c))) for c in range(32,127)])"
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 local UI = dofile('lib/ui.lua')
 
 -- anchos en px para ASCII 32..126 (indice = code - 31)

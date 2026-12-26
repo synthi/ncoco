@@ -4,7 +4,7 @@
 --       (util.time() - nil) y el gesto de mantener >1s sigue borrando igual.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 local nav = dofile('lib/grid_nav.lua')
 

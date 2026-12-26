@@ -5,14 +5,14 @@
 -- destinos. Si una sola llamada de dibujo difiere, la prueba falla.
 --
 -- Modo de uso:
---   lua tools/verify_p14_pixels.lua           (estado actual)
---   lua tools/verify_p14_pixels.lua --old <ruta_al_ui_antiguo.lua>
+--   lua test/verify_p14_pixels.lua           (estado actual)
+--   lua test/verify_p14_pixels.lua --old <ruta_al_ui_antiguo.lua>
 --
 -- Con --old se compara el archivo actual contra el pasado; el resultado debe
 -- ser identico en los 24 destinos.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 local function capture_all(path_ui)
   local UI = dofile(path_ui)

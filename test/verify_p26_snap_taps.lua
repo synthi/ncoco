@@ -23,12 +23,12 @@
 --
 -- CONTROL NEGATIVO (que el test caza el bug de verdad):
 --   git show 45c06fd:lib/grid_nav.lua > /tmp/grid_nav_buggy.lua
---   lua tools/verify_p26_snap_taps.lua /tmp/grid_nav_buggy.lua   -> DEBE fallar
+--   lua test/verify_p26_snap_taps.lua /tmp/grid_nav_buggy.lua   -> DEBE fallar
 -- 45c06fd es la ultima version ANTES de este fix: con ella el test da 6 fallos
 -- y muestra 11 clear1 espurios en la sesion de 16 toques.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 local GRID_NAV_PATH = (arg and arg[1]) or 'lib/grid_nav.lua'
 

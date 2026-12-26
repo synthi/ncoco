@@ -14,7 +14,7 @@
 -- 3. TERCERA VEZ que pasa en este proyecto: v2.14 (16n_orient), v3.00
 --    ("Volume 2" dentro de COCO) y ahora. Los dos primeros se parchearon a
 --    mano; ahora hay un guard generico para los CUATRO grupos en
---    tools/verify_p30_groups.lua, que cuenta los params entre add_group.
+--    test/verify_p30_groups.lua, que cuenta los params entre add_group.
 -- 4. Sin efecto en presets: el conteo es solo presentacion del menu. Ningun
 --    param cambia de id ni de indice, asi que los PSET siguen valiendo.
 -- FIX v3.00:
@@ -55,7 +55,7 @@ function Params.init(SC, G, _16n)
   -- [v3.07] 8, no 9. GLOBALS contiene: Master Vol, Monitor Level, Global Chaos,
   -- Tape Drift, Bleed Routing, DJ Filter Type, 16n Orientation y Petal Polarity.
   -- En v3.07 se elimino "Petal S&H/T&H", asi que el grupo baja de 9 a 8. Lo
-  -- vigila tools/verify_p30_groups.lua: si anades un param aqui, sube el numero.
+  -- vigila test/verify_p30_groups.lua: si anades un param aqui, sube el numero.
   params:add_group("GLOBALS", 8)
   -- [fix] global_vol es una macro que escribe vol_l/vol_r. params:bang()
   -- reejecuta TODAS las acciones; si se reaplica con el mismo valor despues
@@ -159,7 +159,7 @@ function Params.init(SC, G, _16n)
     local s = (i==1) and "L" or "R"
     local num = (i==1) and "1" or "2"
     
-    -- 17 = numero REAL de params de abajo (ver tools/verify_p22_grupo_coco.lua).
+    -- 17 = numero REAL de params de abajo (ver test/verify_p22_grupo_coco.lua).
     -- Con 18 sobraba un hueco: "Volume 2" caia dentro de COCO 1 y los params de
     -- COCO 2 se quedaban sueltos, sin carpeta.
     params:add_group("COCO "..num, 17) 

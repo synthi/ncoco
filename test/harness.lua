@@ -3,7 +3,7 @@
 -- el codigo real de dibujo y ui y comparar el resultado pixel a pixel.
 --
 -- Uso:
---   lua tools/harness.lua <archivo_de_prueba.lua>
+--   lua test/harness.lua <archivo_de_prueba.lua>
 --
 -- Cada test escribe su veredicto por stdout y llama a check() / fail().
 

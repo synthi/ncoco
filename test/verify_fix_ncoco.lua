@@ -6,7 +6,7 @@
 --      grid.remove limpia el handler; estado inicial sin grid = no adjunto.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 _G._path = { audio = '/tmp/ncoco_fix_ncoco/audio/', data = '/tmp/ncoco_fix_ncoco/data/' }
 

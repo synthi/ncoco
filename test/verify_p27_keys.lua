@@ -19,7 +19,7 @@
 -- include.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 -- ncoco.lua usa el global _path de norns para crear ~/dust/audio/ncoco.
 _G._path = setmetatable({audio = '/tmp/'},

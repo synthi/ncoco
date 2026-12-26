@@ -37,7 +37,7 @@
 --    exactamente las mismas llamadas de dibujo que antes (zero_y=y+h,
 --    half_h=h, lo=0 reproducen py = y + h - val*h), asi que los inspectores de
 --    env, yellow y coco no cambian ni un pixel. Verificado en
---    tools/verify_p29_petals.lua comparando el inspector de env con las dos
+--    test/verify_p29_petals.lua comparando el inspector de env con las dos
 --    polaridades.
 -- CHANGELOG v3.01:
 -- 1. FIX: draw_main leia G.sources_val[7] y [8] SIN el `or 0` que usa el resto
@@ -48,7 +48,7 @@
 --    pista "K2/3: MODE" de este inspector (a y=55 seguia tocando el borde de la
 --    caja, que acaba en y=50). La caja del scope SUBE 5 px (y=15 -> y=10).
 --    Alturas medidas con la fuente real de norns (resources/norns.ttf, cairo
---    size 8.0 -> 5 px sobre la linea base), ver tools/verify_p12_textfit.lua:
+--    size 8.0 -> 5 px sobre la linea base), ver test/verify_p12_textfit.lua:
 --    titulo y=6 ocupa 1..6 | caja 10..50 | controles y=62 ocupan 57..62.
 --    (El inspector de COCO conserva su "K2/3: MODE" en y=55: alli la caja acaba
 --    en y=45 y no lo toca.)
@@ -343,7 +343,7 @@ function UI.draw_dest_inspector(G, id)
   -- Antes se recorrian las 12 fuentes para cada uno de los 108 pixeles
   -- (~1300 busquedas por cuadro). Con la lista precalculada solo se suman las
   -- que NO son cero, que normalmente son 3 o 4.
-  -- VERIFICADO con tools/verify_p14_inspector.lua: el scope resultante es
+  -- VERIFICADO con test/verify_p14_inspector.lua: el scope resultante es
   -- identico en los 108 pixeles con matriz vacia, dispersa y completa.
   local activos = {}
   for src=1, 12 do
@@ -358,7 +358,7 @@ function UI.draw_dest_inspector(G, id)
   -- Ahora: una sola llamada a screen.stroke() para toda la onda.
   -- NO se cambia el calculo: mismo py, mismo rango bipolar -1..+1 con el
   -- cero en el centro, mismo recorte 30..54.
-  -- VERIFICADO con tools/verify_p12_scope.lua: los 108 valores son
+  -- VERIFICADO con test/verify_p12_scope.lua: los 108 valores son
   -- identicos al calculo de referencia en los 4 escenarios probados.
   screen.level(15)
   local last_px, last_py = nil, nil

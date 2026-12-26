@@ -23,7 +23,7 @@
 -- Si alguien quita el math.abs, cambia un default, o introduce vars nuevas, este
 -- test falla y obliga a re-auditar el presupuesto del motor.
 
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 local function read(p)
   local f = io.open(p, 'r'); if not f then return '' end
@@ -168,7 +168,7 @@ check('la polaridad sigue traduciendo 1-based a 0/1 antes de llamar al motor',
 ]]
 -- [v3.05] La comprobacion correcta no es el NUMERO, es la POSICION: los dos
 -- params tienen que caer entre add_group("GLOBALS") y el grupo siguiente. Asi
--- este test no duplica el contador (eso lo lleva tools/verify_p30_groups.lua)
+-- este test no duplica el contador (eso lo lleva test/verify_p30_groups.lua)
 -- y no queda obsoleto cuando GLOBALS crezca otra vez.
 --
 -- Nota: aqui se cuentan lineas NO VACIAS, porque no hace falta el numero de

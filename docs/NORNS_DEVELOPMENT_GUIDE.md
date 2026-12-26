@@ -439,9 +439,9 @@ equivocado. No hay error, no hay aviso, y por eso se coló tres veces.
 
 **Cómo no equivocarse:** cuenta los `params:add_*` entre el `add_group` y el
 siguiente `add_group`. Ignora las líneas comentadas. Automatízalo con un test:
-`tools/verify_p30_groups.lua` lo hace para los **cuatro** grupos del archivo y,
+`test/verify_p30_groups.lua` lo hace para los **cuatro** grupos del archivo y,
 si no cuadra, te dice la línea y a qué número subir el contador.
-`tools/verify_p22_grupo_coco.lua` es el guard histórico del grupo COCO.
+`test/verify_p22_grupo_coco.lua` es el guard histórico del grupo COCO.
 
 **Trampa de segundo orden (aprendida en v3.05).** Un test que *fija el valor*
 —`add_group("GLOBALS", 7)`— convierte el bug en algo **imposible de arreglar**:
@@ -665,7 +665,7 @@ muerto **prueba** que el fallo es del otro. Y aun así, exige **dos detecciones
 seguidas** antes de actuar: una parada transitoria no debe costar un destello.
 
 ncoco lo tiene en `lib/grid_nav.lua` → `GridNav.heartbeat_step()` (función pura,
-testeable sin reloj) y `tools/verify_p28_heartbeat.lua`.
+testeable sin reloj) y `test/verify_p28_heartbeat.lua`.
 
 ---
 

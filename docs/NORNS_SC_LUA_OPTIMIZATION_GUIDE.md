@@ -32,7 +32,7 @@ Cada afirmación lleva `archivo:línea`. Los números absolutos medidos van en �
 
 | Límite | Valor | Definido en | Cómo se mide | Notas |
 |---|---|---|---|---|
-| Slots locales (`arg + var`) | **256**, fallo a **257** | bytecode: índice de variable en 1 byte, `PyrParseNode.cpp:207`; cuenta en `PyrParseNode.cpp:1216` y `:3789` (`numSlots = numArgs + funcVarArgs + numVars`) | contador de `arg`/`var` del bloque `SynthDef` (`tools/verify_p29_petals.lua:115` en ncoco) | **medido: 256 → OK, 257 → falla** (§1.2) |
+| Slots locales (`arg + var`) | **256**, fallo a **257** | bytecode: índice de variable en 1 byte, `PyrParseNode.cpp:207`; cuenta en `PyrParseNode.cpp:1216` y `:3789` (`numSlots = numArgs + funcVarArgs + numVars`) | contador de `arg`/`var` del bloque `SynthDef` (`test/verify_p29_petals.lua:115` en ncoco) | **medido: 256 → OK, 257 → falla** (§1.2) |
 | Argumentos (`arg`) | **255** | `PyrParseNode.cpp:3777-3784` (`error("Too many arguments in function definition (> 255)")`) | contar `arg` del `SynthDef` | error explícito y ruidoso (mejor que el de slots) |
 | `wireBufs` | **64** | `SC_WorldOptions.h:43` (`mMaxWireBufs = 64`), `Server.sc:76` (`numWireBufs: 64`) | `scsynth -w N` (falla con `exceeded number of interconnect buffers`, `SC_GraphDef.cpp:905-906`) o parser del `.scsyndef` + réplica de `DoBufferColoring` (`SC_GraphDef.cpp:757-924`) | norns-skuld **no** lo sobreescribe: `SkuldEngine.cpp:700-743` |
 | Ancho inline de `SynthDef` (`/d_recv`) | **16 383 B** = `65535 div: 4` | `SynthDef.sc:594` | `synthDef.asBytes.size` | por encima: `writeDefFile` + `/d_load` si `server.isLocal` (`SynthDef.sc:597-609`) |
@@ -478,7 +478,7 @@ Cómo se aplicaron 5 y 6 (por si hay que replicarlo en otro script):
   (0.5 ↔ 1.0) se ve al instante; solo un cambio **cero ↔ no cero** exige invalidar. Se invalida en
   todas las escrituras de `G.patch` (`grid_nav.lua`, `ncoco.lua` enc/key/snap_apply, `Storage.load`
   vía `Storage.on_patch_change`) y `reset_cache()` la rehace igualmente cada ~5 s como red de seguridad.
-- Cubierto por `tools/verify_fix_lua_opt.lua` (estructura + comportamiento de la cache ejecutando el
+- Cubierto por `test/verify_fix_lua_opt.lua` (estructura + comportamiento de la cache ejecutando el
   `grid_nav` real + 0 alloc en `Q.draw`), y la identidad de píxeles/LEDs por `verify_p12_otros`,
   `verify_p14_pixels` y una comparación directa viejo-vs-nuevo de `Q.draw` (1499 ops idénticas) y de
   `GridNav.redraw` (40 frames, 5 escenarios de foco, LEDs idénticos).
@@ -505,7 +505,7 @@ puede cambiar el comportamiento musical):
 | 10 | `lib/storage.lua` | Ya atómico. Opcional: serializador propio (`table.concat` + `%.17g`) y `loadfile` sandbox | Bajo | Medio (formato) | sólo si `tab.save` da problemas |
 
 Prioridad recomendada en una sola pasada: **1 → 2 → 3 → 4 → 5 → 6 → 9 → 8 → 7 → 10**.
-1–6 son refactor mecánico y verificable con `tools/verify_*.lua`; 7 y 8 exigen prueba en hardware antes
+1–6 son refactor mecánico y verificable con `test/verify_*.lua`; 7 y 8 exigen prueba en hardware antes
 de tocar `main`. Riesgo global: **bajo** para 1–6 y 9; **medio** en 7 y 8.
 
 

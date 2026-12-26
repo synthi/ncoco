@@ -127,7 +127,7 @@ print("5. Cache de columnas activas: se usa y se invalida (EJECUTADO)")
 -- Se ejecuta el grid_nav real con un G minimo y una rejilla falsa que apunta
 -- los g:led. La cache guarda PERTENENCIA (src con entrada en G.patch[src][dst]);
 -- los importes se leen siempre de G.patch.
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 local saved_include = _G.include
 _G.include = function() return {} end
 local GridNav = assert(loadfile('lib/grid_nav.lua'))()

@@ -3,10 +3,10 @@
 -- Muestra el ORDEN exacto de las operaciones de dibujo del inspector de
 -- destinos, para ver que se hace con los 28 puntos de la linea de umbral.
 --
--- Uso: lua tools/verify_p12_umbral.lua
+-- Uso: lua test/verify_p12_umbral.lua
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 
 local function construir()
   local G = { SCOPE_LEN = 64, scope_head = 33, focus = {}, sources_val = {},

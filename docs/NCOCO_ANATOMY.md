@@ -50,7 +50,7 @@ ncoco/
 │   ├── sc_utils.lua           ← puente Lua → engine
 │   ├── storage.lua            ← PSET / total recall
 │   └── 16n.lua                ← soporte del Faderfox 16n
-├── tools/                     ← tests (`lua tools/verify_*.lua`)
+├── test/                     ← tests (`lua test/verify_*.lua`)
 └── docs/
     ├── NORNS_DEVELOPMENT_GUIDE.md
     ├── BIT_MODES_FINDINGS.md  ← los 4 modos de bits, con su verificación
@@ -217,7 +217,7 @@ es el generador, y `Shape` solo actúa a la salida.
 > triángulo. No se notaba porque con **Tri (el default) `outN == pN`**, y las dos
 > ramas coinciden exactamente. El invariante que faltaba —*lo que se dibuja y lo
 > que se modula tienen que ser la misma variable*— está ahora en
-> `tools/verify_p29_petals.lua`.
+> `test/verify_p29_petals.lua`.
 
 ### 4.2 Los dos modos globales de los pétalos (v3.04)
 
@@ -875,7 +875,7 @@ Tres reglas que evitan sorpresas:
 
 ### Inspector de destinos: nota obsoleta retirada
 
-Este documento decía que `tools/verify_p14_inspector.lua` daba **12 correctos /
+Este documento decía que `test/verify_p14_inspector.lua` daba **12 correctos /
 4 fallidos** (1 píxel de más en el umbral y 4 segmentos de más en el trazo, en los
 destinos 5, 6 y 9), y lo merchantaba como deuda preexistente.
 
@@ -1087,7 +1087,7 @@ actuar, comprobar que el coste de equivocarse es de verdad nulo**. Y cuando hay
 ambigüedad entre «el otro falló» y «los dos nos quedamos sin CPU», la prueba es
 medir **el atraso del propio watchdog** — es el único dato que separa los dos
 casos. La lógica quedó aislada en `GridNav.heartbeat_step()` (función pura) y
-cubierta por `tools/verify_p28_heartbeat.lua`, con control negativo que
+cubierta por `test/verify_p28_heartbeat.lua`, con control negativo que
 reproduce la regla de v3.02 y confirma que **sí** disparaba la recuperación
 equivocada.
 

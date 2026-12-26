@@ -14,7 +14,7 @@
 -- Solo cambia COMO se pinta lo mismo.
 
 package.path = './?.lua;' .. package.path
-local H = dofile('tools/harness.lua')
+local H = dofile('test/harness.lua')
 local UI = dofile('lib/ui.lua')
 
 local SRC, DEST = 12, 24

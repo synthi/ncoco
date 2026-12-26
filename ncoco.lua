@@ -65,7 +65,7 @@
 -- 6. COSTE: +8 ugens, 0 vars, 0 canales LocalIn/LocalOut (10/10), 0 paquetes
 --    OSC. Se reutiliza sources_sig en vez de crear una variable nueva, porque a
 --    partir de la etapa B su version cruda ya no hace falta.
--- 7. TEST: tools/verify_p29_petals.lua pasa a 62 comprobaciones. Las nuevas
+-- 7. TEST: test/verify_p29_petals.lua pasa a 62 comprobaciones. Las nuevas
 --    fijan el ORDEN de las etapas (out6 -> etapa B -> primer destino, y las 6
 --    mod_pN antes de la etapa B) y el invariante de fondo: lo que se DIBUJA y lo
 --    que se MODULA tienen que ser la MISMA variable. Ese invariante es el que
@@ -83,7 +83,7 @@
 --    al final del menu de norns. TERCERA vez que pasa en el proyecto (v2.14 con
 --    16n_orient, v3.00 con "Volume 2" dentro de COCO): el segundo argumento de
 --    params:add_group es el NUMERO de params, no un indice. Ahora hay un guard
---    generico para los CUATRO grupos: tools/verify_p30_groups.lua.
+--    generico para los CUATRO grupos: test/verify_p30_groups.lua.
 -- 3. FIX (UI): el scope del inspector de petalos recortaba a 0..1, asi que en
 --    bipolar todo valor negativo se dibujaba pegado al borde inferior: media
 --    onda no existia y -0.4 daba EXACTAMENTE la misma pantalla que 0. Ahora la
@@ -93,8 +93,8 @@
 -- 4. SIN CAMBIOS DE COMPORTAMIENTO EN LOS DEFAULTS: el pico de Abs es el mismo
 --    de siempre y el bipolar sigue siendo opt-in. Ningun param cambia de id ni
 --    de indice, asi que los PSET existentes siguen valiendo.
--- 5. TEST: tools/verify_p30_groups.lua (nuevo: los 4 grupos de params) y
---    tools/verify_p29_petals.lua ampliado a 53 comprobaciones. Incluye una que
+-- 5. TEST: test/verify_p30_groups.lua (nuevo: los 4 grupos de params) y
+--    test/verify_p29_petals.lua ampliado a 53 comprobaciones. Incluye una que
 --    exige que el bipolar recorra LO MISMO que Abs (pico tanh(1) en los dos),
 --    otra que comprueba que -0.4 y 0 ya no dan la misma pantalla, y otra que
 --    compara el inspector de env con las dos polaridades para demostrar que
@@ -129,7 +129,7 @@
 -- 6. DIBUJO: en bipolar los petalos envian NEGATIVOS por el OSC /update de 30 Hz.
 --    quantussy.lua normaliza con math.abs en su unica lectura de sources_val;
 --    grid_nav.lua ya se protegia con math.abs en sus dos usos, y ui.lua clampa.
--- 7. TEST: tools/verify_p29_petals.lua (34 comprobaciones, incluidas tres pruebas
+-- 7. TEST: test/verify_p29_petals.lua (34 comprobaciones, incluidas tres pruebas
 --    de mutacion: quitar el math.abs, cambiar un default, y mandar el indice
 --    como float en vez de entero).
 -- 8. VERSION: todo el proyecto pasa a 3.04.
@@ -160,7 +160,7 @@
 --    las 128 celdas) ya fuerza el reenvio completo de los 4 quads en el
 --    siguiente redraw, sin el frame en negro. Ademas la rejilla CONSERVA su
 --    imagen durante una congelacion real en vez de quedarse apagada.
--- 5. TEST: tools/verify_p28_heartbeat.lua (4 escenarios + control negativo que
+-- 5. TEST: test/verify_p28_heartbeat.lua (4 escenarios + control negativo que
 --    demuestra que la regla de v3.02 si disparaba recuperacion en el caso
 --    transitorio).
 -- 6. VERSION: todo el proyecto pasa a 3.03.
@@ -171,14 +171,14 @@
 --    ese sello (distinto de 0) y borraba el snapshot aunque el toque durara
 --    milisegundos. Cada corrutina lleva ahora SU PROPIO sello. Mantener >1.6s
 --    sigue borrando igual: el gesto de borrado por diseño NO cambio.
---    Test: tools/verify_p26_snap_taps.lua (16 toques reales en 4.8s,
+--    Test: test/verify_p26_snap_taps.lua (16 toques reales en 4.8s,
 --    control negativo contra 45c06fd -> 6 fallos, 11 clear1 espurios).
 -- 2. FIX: K2/K3. Deberian ser REC COCO 1 / REC COCO 2 en la pantalla principal.
 --    Antes eran la MISMA linea (ponia recL y recR juntas), asi que K2 grababa
 --    los DOS cocos a la vez y K3 no hacia nada. Y el codigo se llegaba desde
 --    DOS popups (fuentes 7..10 y destinos que no son SKIP), que no tenian
 --    return: K2 "grababa" con el inspector abierto.
---    Test: tools/verify_p27_keys.lua (ejecuta key() real; control negativo
+--    Test: test/verify_p27_keys.lua (ejecuta key() real; control negativo
 --    contra ee0ba94 -> 6 fallos, exactamente el sintoma reportado).
 -- 3. FIX: inspector de SKIP. El titulo es SIEMPRE la etiqueta de la pagina
 --    ("SKIP 1", no "SKIP 1: SINGLE") y el modo se muestra aparte como
@@ -342,7 +342,7 @@ function G.snap_apply(data)
      -- por destino. Antes se llamaba a update_matrix dentro del bucle de
      -- fuentes: 12x24 = 288 llamadas OSC, de las que 264 eran redundantes
      -- (el motor solo conserva la ultima de cada destino).
-     -- VERIFICADO con tools/verify_p8_matrix.lua: el estado final en las 288
+     -- VERIFICADO con test/verify_p8_matrix.lua: el estado final en las 288
      -- celdas es identico. Ver ncoco.lua historial para el detalle.
      for s=1, 12 do
         for d=1, 24 do
@@ -739,7 +739,7 @@ function init()
     -- parpadeo.
     --
     -- v3.03 separa los dos casos con dos pruebas independientes y exige DOS
-    -- avisos (GridNav.heartbeat_step, test en tools/verify_p28_heartbeat.lua):
+    -- avisos (GridNav.heartbeat_step, test en test/verify_p28_heartbeat.lua):
     --   block   : el latido llego tarde => se bloqueo el bucle ENTERO. Solo
     --             informa, NO toca la rejilla (se cura sola y tocarla parpadea).
     --   warn    : latido puntual + metro sin disparar => aviso 1/2, nada mas.
